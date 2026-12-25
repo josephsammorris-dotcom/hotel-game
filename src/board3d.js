@@ -17,6 +17,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
   opts = opts || {};
   const { THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass } = deps;
   const U = 50, CX = 400, CY = 300;
+  let RM = null; // the remastered look, when it's on
   const wx = x => (x - CX) / U, wz = y => (y - CY) / U;
   const deg = d => d * Math.PI / 180;
   const ROAD_Y = 0.045, ROAD_W = scenery.roadPx / U;
@@ -284,7 +285,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     };
     const ground = new THREE.Mesh(new THREE.CircleGeometry(95, 64), gm);
     ground.rotation.x = -Math.PI / 2; ground.position.y = -0.004; ground.receiveShadow = true; scene.add(ground);
-    wetMats.push([ground.material, 1]);
+    wetMats.push([ground.material, 1]); scene.userData.land = ground;
   }
 
   // ---------------------------------------------------------------- the printed board
@@ -336,7 +337,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     g.restore();
     const top = new THREE.Mesh(new THREE.PlaneGeometry(BW, BD), new THREE.MeshStandardMaterial({ map: tex(c), roughnessMap: new THREE.CanvasTexture(rc), roughness: 1, metalness: 0 }));
     wetMats.push([top.material, 1]);
-    top.rotation.x = -Math.PI / 2; top.position.set(BCX, 0.001, BCZ); top.receiveShadow = true; scene.add(top);
+    top.rotation.x = -Math.PI / 2; top.position.set(BCX, 0.001, BCZ); top.receiveShadow = true; scene.add(top); scene.userData.boardTop = top; scene.userData.boardCanvas = { c, S, x0: bx0, y0: by0 };
   }
 
   // ---------------------------------------------------------------- the road
@@ -433,7 +434,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     // ribbon per space
     const mats = sheets.map(t => new THREE.MeshStandardMaterial({ map: t, roughness: 0.7 }));
     const edgeMat = plastic('#1b2124', { roughness: 0.6, clearcoat: 0.1 });
-    mats.forEach(m => wetMats.push([m, 0.7]));
+    mats.forEach(m => wetMats.push([m, 0.7])); scene.userData.roadMats = mats;
     const SEG = 18;
     for (let i = 0; i < N; i++) {
       const sh = Math.floor(i / PER), k = i % PER;
@@ -1012,6 +1013,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
       g.globalCompositeOperation = 'destination-in';
       const rg = g.createRadialGradient(R / 2, R / 2, R * 0.36, R / 2, R / 2, R * 0.5); rg.addColorStop(0, 'rgba(0,0,0,1)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = rg; g.fillRect(0, 0, R, R);
+      scene.userData.sandCanvas = { c, S: k, x0: X0, y0: Y0 };
       const t = tex(c);
       const m = new THREE.Mesh(new THREE.PlaneGeometry(SPAN / U, SPAN / U).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ map: t, transparent: true, roughness: 0.86, metalness: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
       m.position.set(wx(CXp), 0.0016, wz(CYp)); m.receiveShadow = true; m.renderOrder = 0; scene.add(m);
@@ -2267,8 +2269,8 @@ function createBoard3D(deps, container, board, scenery, opts) {
     if (lite) {
       const img = t.image; if (_saved.tex.has(t) || !img || !(img instanceof HTMLCanvasElement) || img.width < 2048 || img.height < 1024) return;
       const c = canvas(img.width >> 1, img.height >> 1); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      _saved.tex.set(t, img); t.image = c; t.needsUpdate = true;
-    } else if (_saved.tex.has(t)) { t.image = _saved.tex.get(t); _saved.tex.delete(t); t.needsUpdate = true; }
+      _saved.tex.set(t, img); t.image = c; if (RM) t.dispose(); t.needsUpdate = true;
+    } else if (_saved.tex.has(t)) { t.image = _saved.tex.get(t); _saved.tex.delete(t); if (RM) t.dispose(); t.needsUpdate = true; }
   }
   function applyProfile(lite) {
     lite = !!lite; if (liteProfile === lite) return; liteProfile = lite;
@@ -2333,7 +2335,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     const glossy = m.roughness < 0.3;
     n = glossy ? new THREE.MeshPhongMaterial(Object.assign(P, { shininess: 40 + (0.3 - m.roughness) * 220, specular: new THREE.Color(0x2a2a2a) })) : new THREE.MeshLambertMaterial(P);
     n.color = m.color; n.emissive = m.emissive; if (m.normalMap) n.normalScale = m.normalScale;
-    if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) n.onBeforeCompile = m.onBeforeCompile;
+    if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !m.userData.rm) n.onBeforeCompile = m.onBeforeCompile;
     simpleOf.set(m, n); origOf.set(n, m); return n;
   }
   function swapMat(m, on) {
@@ -2542,6 +2544,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     const target = opt.cap30 ? 33.4 : 16.7;
     if (avg > target * 1.38) { perf.fast = 0; if (++perf.slow >= 2) { perf.slow = 0;
         if (perf.pr > 1.5 + 0.01) step();
+        else if (RM && RM.stepDown()) return;
         else if (tier === 'full') setTier('lite');
         else if (perf.pr > 1 + 0.01) step();
         else if (tier === 'lite') setTier('low');
@@ -2549,6 +2552,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
         else if (perf.pr > perf.min + 0.01) step(); } }
     else if (avg < target * 1.08) {
       // lots of headroom for a sustained spell (about 18 s of moving frames): try the next richer look, once per session
+      if (RM && avg < target * 0.62 && !perf.upgraded && RM.quality < 3 && (perf.rmRoomy = (perf.rmRoomy || 0) + 1) >= 10) { perf.rmRoomy = 0; perf.upgraded = true; RM.stepUp(); return; }
       if (avg < target * 0.6 && tier !== 'full' && tier !== 'custom' && !perf.upgraded && perf.pr >= perf.ceil - 0.01) { if (++perf.roomy >= 12) { perf.roomy = 0; perf.upgraded = true; setTier(tier === 'low' ? 'lite' : 'full'); return; } }
       else perf.roomy = 0;
       perf.slow = 0; if (++perf.fast >= 4) { perf.fast = 0;
@@ -2594,7 +2598,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     const shadowMovers = anims.length > 0 || cars.some(m => m.userData.driving);
     if (shadowMovers || now - perf.lastShadow > 125 || perf.lastShadow < 0) { renderer.shadowMap.needsUpdate = true; perf.lastShadow = now; }
     labUpkeep(now);
-    if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(dt);
+    if (RM) RM.render(dt); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(dt);
     govern(now, ms, busy && wasBusy);
   }
   // Phones and tablets can drop the 3D context (switching apps, low memory). Ask for it back, pause meanwhile, resume after.
@@ -2605,6 +2609,9 @@ function createBoard3D(deps, container, board, scenery, opts) {
   for (const evn of ['pointerdown', 'pointermove', 'wheel', 'touchstart']) renderer.domElement.addEventListener(evn, e => { if (evn === 'pointermove' && !e.buttons) return; perf.busyUntil = performance.now() + 600; }, { passive: true });
   document.addEventListener('visibilitychange', () => { clock.getDelta(); perf.win = 0; perf.n = 0; });
   function simulate(dt) {
+    simulateCore(dt); if (RM) RM.step(dt);
+  }
+  function simulateCore(dt) {
     stepAnims(dt);
     stepCars(dt); stepPortraits();
     stepEnv(dt);
@@ -2622,6 +2629,11 @@ function createBoard3D(deps, container, board, scenery, opts) {
       if (camera.position.y < 0.6) camera.position.y = 0.6;
     }
   }
+  // The remastered edition (?remaster) is a separate module (remaster.js) that re-dresses the finished scene. Without it nothing here changes.
+  const rmT0 = performance.now(); if (opts.remaster && deps.createRemaster) RM = deps.createRemaster({ THREE, mergeGeometries, renderer, scene, camera, controls, composer, ShaderPass, sun, moon, hemi, fill, sky, skyU, M, treeParts, treeSlot, waterMat, waterNormal,
+    wetMats, nightMats, glowMats, clouds, cars, env, wcur, sunDir: _sd, passes: { gtao, bloom, farBlur, grade, tsH, tsV }, wx, wz, U, ROAD_Y, ROAD_W, curve, frameAt, scenery, board, inOcean, coastPts, coastN, oceanPoly, SEA_Y, bounds: [wx(bx0), wz(by0), wx(bx1), wz(by1)],
+    footprints, hotels, perf, opt, fwPoints, isLite: () => liteProfile, driver: () => driver, reduceMotion, homeView, anims, rnd, DPR, pmrem, emitEnv });
+  if (RM) RM.setupMs = Math.round(performance.now() - rmT0);
   updateTreeInstances();
   scene.updateMatrixWorld(true);
   initAutoFreeze();
@@ -2650,7 +2662,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     _govern(ms, secs, t0) { let t = t0 || performance.now(); const end = t + secs * 1000; while (t < end) { t += ms; govern(t, ms, true); } return { pr: perf.pr, lite: perf.lite, ceil: perf.ceil }; }, // test hook
     _advance(sec) { for (let t = 0; t < sec; t += 1 / 30) simulate(1 / 30); }, // test hook: run the world forward without drawing
     onPerf(fn) { perf.cb = fn; notify(); }, ready, onContextLost(fn) { lostCb = fn; }, perfState: () => ({ mode: perf.mode, tier, profile: liteProfile ? 'lite' : 'full', pr: perf.pr, lite: perf.lite, ceil: perf.ceil, fps: perf.fps, idle: performance.now() > perf.busyUntil, n: perf.n, slow: perf.slow, fast: perf.fast, last: Math.round(perf.lastMs || 0) }),
-    _timeScale(k) { timeScale = k; }, _step(dt) { simulate(dt); labUpkeep(performance.now()); }, _applyProfile: applyProfile, setOptions, setSharpness, setTier, getOptions: () => Object.assign({ lite: liteProfile }, opt), _merged: () => merged.length, _ambK(k) { SIMPLE_AMB = k; }, _upkeep() { labUpkeep(performance.now()); }, _profileFrame() { const t0 = performance.now(); simulate(1 / 30); const t1 = performance.now(); labUpkeep(t1); busyNow(); const t2 = performance.now(); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(1 / 30); const t3 = performance.now(); return { sim: t1 - t0, upkeep: t2 - t1, render: t3 - t2 }; }, _composer: composer, _renderOnce() { if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(0.016); },
+    _timeScale(k) { timeScale = k; }, _step(dt) { simulate(dt); labUpkeep(performance.now()); }, _applyProfile: applyProfile, setOptions, setSharpness, setTier, getOptions: () => Object.assign({ lite: liteProfile }, opt), _merged: () => merged.length, _ambK(k) { SIMPLE_AMB = k; }, _upkeep() { labUpkeep(performance.now()); }, _profileFrame() { const t0 = performance.now(); simulate(1 / 30); const t1 = performance.now(); labUpkeep(t1); busyNow(); const t2 = performance.now(); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(1 / 30); const t3 = performance.now(); return { sim: t1 - t0, upkeep: t2 - t1, render: t3 - t2 }; }, _composer: composer, _renderOnce() { if (RM) RM.render(0.016); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(0.016); },
     getEnv, setTimeMode, setWeather, envState, followEnv, setPortrait, onEnv(fn) { env.listeners.push(fn); fn(getEnv()); },
     setInsetLeft(px) { insetLeft = px; resize(); },
     setCar(i, v) { if (cars[i]) cars[i].visible = !!v; },
@@ -2659,6 +2671,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     showEntranceChoices, clearEntranceChoices,
     hotelState: id => ({ built: hotels[id].built, facilities: hotels[id].facilities }),
     renderer, scene, camera, controls,
+    _halt() { running = false; }, remaster: () => RM,
     dispose() { running = false; renderer.dispose(); }
   };
 }

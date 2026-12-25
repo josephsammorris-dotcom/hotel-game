@@ -1,0 +1,62 @@
+/* Hotel Remastered: grand-hotel art deco. Everything here applies only with body.remaster. */
+body.remaster{--table:#070a10;--glass:rgba(9,13,21,.74);--glass2:rgba(233,205,150,.055);--line:rgba(231,198,128,.24);--ink:#f7f0e2;--muted:#b8ad99;--accent:#e2b65b;--gold:#ecc673;--focus:#8fd0ff;--deco:"Marcellus","Cinzel",Georgia,serif}
+.remaster .panel,.remaster .pseg,.remaster .mat,.remaster .landedCard,.remaster #camDock,.remaster .caption,.remaster .deedsSheet,.remaster .tPane,.remaster #decide,.remaster .botNote{backdrop-filter:blur(18px) saturate(1.35);-webkit-backdrop-filter:blur(18px) saturate(1.35)}
+body.remaster.lite .panel,body.remaster.lite .pseg{backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(9,13,21,.95)}
+.remaster .panel,.remaster .deedsSheet,.remaster .landedCard{border-radius:4px;border:1px solid var(--line);box-shadow:0 30px 80px rgba(0,0,0,.55),inset 0 0 0 4px rgba(0,0,0,.18),inset 0 0 0 5px rgba(231,198,128,.13)}
+.remaster .card{border-radius:3px}
+.remaster h1,.remaster .deedsHead h3,.remaster .landedType,.remaster .confirmCard h3,.remaster .tPane h2{font-family:var(--deco);font-weight:400;letter-spacing:.06em}
+.remaster h2{letter-spacing:.2em;color:var(--gold);opacity:.85}
+.remaster button{border-radius:3px;transition:background .18s,border-color .18s,color .18s,transform .18s,box-shadow .18s}
+.remaster button:hover:not(:disabled){border-color:var(--gold);background:rgba(236,198,115,.13)}
+.remaster button.primary,.remaster .propFoot button:not(.propCancel){background:linear-gradient(180deg,#f8dfa2,#dcae52 52%,#c08f34);color:#231906;border-color:#f6dd9e;font-weight:600;box-shadow:0 6px 20px rgba(220,174,82,.28),inset 0 1px 0 rgba(255,255,255,.6)}
+.remaster button.primary:hover:not(:disabled){background:linear-gradient(180deg,#ffecba,#e8bd62 52%,#cb9a3c);transform:translateY(-1px);box-shadow:0 10px 28px rgba(220,174,82,.42),inset 0 1px 0 rgba(255,255,255,.7)}
+.remaster input[type=text],.remaster input[type=number],.remaster select{border-radius:3px;background:rgba(0,0,0,.42)}
+.remaster select option{background:#0d131d}
+/* players across the top */
+.remaster .pseg{border-radius:3px;border-top-width:2px;background:linear-gradient(180deg,rgba(12,17,27,.86),rgba(9,13,21,.62));box-shadow:0 14px 36px rgba(0,0,0,.4)}
+.remaster .pseg.now{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 34px rgba(236,198,115,.32),0 14px 36px rgba(0,0,0,.45)}
+.remaster .psName{font-size:.86rem;letter-spacing:.12em}
+.remaster .psCash{font:600 1.5rem/1.1 "Barlow Condensed",sans-serif;letter-spacing:.02em;color:#ffeec6;text-shadow:0 1px 8px rgba(0,0,0,.6)}
+.remaster .deedCard{border-radius:2px;transition:transform .2s}.remaster .deedCard:hover{transform:translateY(-3px)}
+.remaster #turnCard.attention{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold),0 0 40px rgba(236,198,115,.25)}
+.remaster #turnCard .yourMove{border-radius:2px;background:linear-gradient(180deg,#f8dfa2,#d6a64a)}
+.remaster .caption{border-radius:2px;letter-spacing:.14em;font-weight:600;border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.45)}
+.remaster .landedCard{border-width:1px;border-top:3px solid var(--accent)}.remaster .landedImg{border-radius:2px}
+.remaster #toast,.remaster .botNote{border-radius:3px}
+.remaster #bankNote{border-radius:4px;background:linear-gradient(100deg,#b98527,#f9e2a6 32%,#d9a94b 55%,#fbeab9 78%,#b07c22);box-shadow:0 18px 60px rgba(236,198,115,.45),inset 0 0 0 3px rgba(60,36,4,.28),inset 0 0 0 4px rgba(255,246,214,.6)}
+.remaster #bankNote .bnAmt{font-family:var(--deco);font-weight:400}
+.remaster .dial{box-shadow:0 0 0 6px #0b111b,0 0 0 9px #e0b661,0 0 0 16px #0b111b,0 0 0 17px rgba(224,182,97,.6),0 40px 90px rgba(0,0,0,.65),inset 0 0 50px rgba(0,0,0,.32)}
+.remaster .stamp{border-radius:4px}
+.remaster .titleDeed,.remaster .propDoc,.remaster .confirmCard{border-radius:3px}
+.remaster ::-webkit-scrollbar{width:8px}.remaster ::-webkit-scrollbar-thumb{background:rgba(231,198,128,.3);border-radius:4px}
+/* the die: a solid ivory cube */
+.remaster:not(.flatDie) #dieBody{display:none}
+.d3{width:132px;height:132px;perspective:760px;position:relative}.d3 .sh{position:absolute;left:6%;right:6%;bottom:-34px;height:34px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.6),transparent)}
+.d3 .hop,.d3 .tilt,.d3 .cube{position:absolute;inset:0;transform-style:preserve-3d}.d3 .tilt{transform:rotateX(-24deg) rotateY(-28deg)}
+.d3 .f{position:absolute;inset:21px;border-radius:15px;display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);padding:11px;background:radial-gradient(circle at 34% 26%,#fffdf6,#f3e8d0 62%,#dcccab);box-shadow:inset 0 0 14px rgba(120,86,30,.35),inset 0 0 0 1px rgba(255,255,255,.6);backface-visibility:hidden}
+.d3 .f i{width:16px;height:16px;border-radius:50%;place-self:center;background:radial-gradient(circle at 60% 70%,#8b5e1c,#3a2407 60%);box-shadow:inset 0 2px 3px rgba(0,0,0,.6),0 1px 0 rgba(255,255,255,.8)}
+.d3 .core{position:absolute;inset:23px;border-radius:12px;background:#e6d7b6}
+.remaster #dice.rolling .die,.remaster #dice.settled .die{animation:none}
+/* ---- title */
+.remaster #title{background:linear-gradient(90deg,rgba(4,6,11,.86) 0%,rgba(4,6,11,.6) 26%,rgba(4,6,11,.12) 50%,rgba(4,6,11,0) 64%);padding-left:max(6vw,24px);padding-top:max(8vh,20px);padding-bottom:max(8vh,20px)}
+.remaster #title .tCard{width:min(430px,100%);gap:26px}
+.remaster .tKick{letter-spacing:.32em;font-size:.72rem;color:var(--gold);opacity:.8}
+.remaster .tLogo{font:400 clamp(4.4rem,8.6vw,8rem)/.92 var(--deco);letter-spacing:.09em;margin:14px 0 0 -4px;color:transparent;text-shadow:none;background:linear-gradient(176deg,#fff6d8 12%,#f1cf83 38%,#a87527 55%,#f8dc97 70%,#b98635 92%);-webkit-background-clip:text;background-clip:text;filter:drop-shadow(0 3px 0 rgba(66,40,4,.9)) drop-shadow(0 14px 34px rgba(0,0,0,.7));position:relative}
+.remaster .tLogo::after{content:attr(data-t);position:absolute;inset:0;color:transparent;background:linear-gradient(105deg,transparent 42%,rgba(255,255,255,.95) 50%,transparent 58%) 160% 0/260% 100% no-repeat;-webkit-background-clip:text;background-clip:text;animation:rmSheen 7s 1.4s ease-in-out infinite}
+@keyframes rmSheen{0%{background-position:160% 0}34%,100%{background-position:-70% 0}}
+.rmTag{display:flex;align-items:center;gap:14px;font:400 1.02rem var(--deco);letter-spacing:.56em;color:var(--gold);margin:12px 0 14px}.rmTag::after,.rmTag::before{content:"";height:1px;flex:1;background:linear-gradient(90deg,transparent,var(--gold))}.rmTag::after{background:linear-gradient(90deg,var(--gold),transparent)}.rmTag::before{flex:0 0 22px}
+.remaster .tSub{font-size:.98rem;color:#e6dcc8;letter-spacing:.01em}
+.remaster .tMenu{gap:0;border-top:1px solid var(--line)}
+.remaster .tBig{position:relative;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;backdrop-filter:none;-webkit-backdrop-filter:none;padding:15px 12px;min-height:0;overflow:hidden}
+.remaster .tBig::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(236,198,115,.3),rgba(236,198,115,0));transform:scaleX(0);transform-origin:0 50%;transition:transform .35s cubic-bezier(.2,.9,.3,1)}
+.remaster .tBig>*{position:relative}
+.remaster .tBig:hover,.remaster .tBig:focus-visible{transform:none;background:none;border-color:var(--gold)}.remaster .tBig:hover::before,.remaster .tBig:focus-visible::before{transform:none}
+.remaster .tBig b{font:400 1.28rem/1.2 var(--deco);letter-spacing:.06em;color:#fff3d6;text-transform:none}
+.remaster .tBig small{color:#bdb19b}
+.remaster .tBig.tGo,.remaster .tBig.tGo small{background:none;color:#bdb19b}
+.remaster .tIc{width:30px;height:30px;color:var(--gold)}.remaster .tIc svg{width:30px;height:30px;display:block;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+.remaster .tRow{gap:0;margin-top:14px}.remaster .tRow button{background:none;border:0;backdrop-filter:none;-webkit-backdrop-filter:none;padding:8px 12px 8px 0;flex:0 0 auto;margin-right:14px;color:#d9ceb8;letter-spacing:.03em}.remaster .tRow button:hover{color:var(--gold);background:none}
+@media (max-width:720px){.remaster #title{background:linear-gradient(0deg,rgba(4,6,11,.92) 0%,rgba(4,6,11,.66) 58%,rgba(4,6,11,0) 92%)}.remaster .tLogo{font-size:4.3rem}.d3{width:104px;height:104px}.d3 .f{inset:16px;padding:8px}.d3 .f i{width:12px;height:12px}.d3 .core{inset:18px}}
+@media (prefers-reduced-motion:reduce){.remaster .tLogo::after{animation:none;display:none}}
+
+.remaster #setupPanel .eyebrow{display:none}

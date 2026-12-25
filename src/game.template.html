@@ -633,6 +633,7 @@ body.lite #title .tBig,body.lite .tPane{background:rgba(28,26,24,.93)}
 .lvoice{font-size:.9em;opacity:.85;margin-left:4px}
 .seatPic{width:26px;height:26px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px var(--pc,#fff)}
 .psPic{width:20px;height:20px;border-radius:50%;object-fit:cover;flex:none;box-shadow:0 0 0 2px var(--pc,#fff);margin-right:2px;vertical-align:middle}
+%%REMASTER_CSS%%
 </style>
 
 <div id="stage" aria-label="3D model of the Hotel board"></div>
@@ -873,6 +874,16 @@ let gameGen = 0; // bumped whenever a game is thrown away, so a move still anima
 // ---- multi-screen play. ?tv: this screen is the table (the referee: it checks moves and runs computer players).
 // ?join=CODE: this screen is one player's phone. Otherwise: pass-and-play on one screen, as before.
 const QS = new URLSearchParams(location.search);
+const REMASTER = QS.has('remaster') || !!window.HOTEL_REMASTER; // the remastered look (src/remaster.js)
+if (REMASTER) {
+  document.body.classList.add('remaster'); document.title = 'Hotel Remastered';
+  const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Marcellus&display=swap'; document.head.appendChild(l);
+  const ic = d => `<svg viewBox="0 0 30 30" aria-hidden="true">${d}</svg>`, set = (id, d) => { document.querySelector('#' + id + ' .tIc').innerHTML = ic(d); };
+  set('tPlay', '<path d="M15 3l10.5 6v12L15 27 4.500 21V9z"/><path d="M4.500 9L15 15l10.500-6M15 15v12"/>'); set('tTV', '<rect x="3" y="6" width="24" height="15" rx="1"/><path d="M10 25h10"/>');
+  set('tJoin', '<rect x="9" y="3" width="12" height="24" rx="2"/><path d="M13.500 23.500h3"/>'); set('tResume', '<path d="M9 5.500l15 9.500-15 9.500z"/>');
+  for (const [id, t] of [['tRules', 'How to play'], ['tDeeds', 'Title deeds'], ['tSettings', 'Settings']]) document.getElementById(id).textContent = t;
+  const logo = document.querySelector('.tLogo'); logo.dataset.t = 'HOTEL'; logo.insertAdjacentHTML('afterend', '<div class="rmTag">REMASTERED</div>');
+}
 const NET = { mode: QS.has('tv') ? 'host' : QS.get('join') ? 'player' : 'local', code: null, id: null, ws: null, open: false, seq: 0, me: null,
   q: [], inbox: [], snaps: new Set(), rebind: [], stats: { nack: 0, snap: 0, sent: 0 }, seats: [null, null, null, null], online: {}, hostOn: false, waiting: false, started: false, lastBuzz: null };
 // does this screen control player p? (pass-and-play: every human; a phone: only its own player; the TV: nobody)
@@ -895,6 +906,22 @@ const pname = i => state.players[i].name;
 
 // ---------------------------------------------------------------- the die (CSS pips, so it always renders)
 const FACE_DOTS = { 1: ['c'], 2: ['tl', 'br'], 3: ['tl', 'c', 'br'], 4: ['tl', 'tr', 'bl', 'br'], 5: ['tl', 'tr', 'c', 'bl', 'br'], 6: ['tl', 'tr', 'ml', 'mr', 'bl', 'br'] };
+// remastered: a solid cube that tumbles and lands on the rolled face
+const Die3 = (() => {
+  if (!REMASTER || reduceMotion) { if (REMASTER) document.body.classList.add('flatDie'); return null; }
+  const P = { tl: [1, 1], tr: [1, 3], ml: [2, 1], c: [2, 2], mr: [2, 3], bl: [3, 1], br: [3, 3] }, PLACE = { 1: '', 6: 'rotateY(180deg)', 3: 'rotateY(90deg)', 4: 'rotateY(-90deg)', 2: 'rotateX(90deg)', 5: 'rotateX(-90deg)' }, SHOW = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
+  const el = document.createElement('div'); el.className = 'd3'; const R = innerWidth <= 720 ? 36 : 45;
+  el.innerHTML = '<div class="sh"></div><div class="hop"><div class="tilt"><div class="cube">' + [1, 2, 3, 4, 5, 6].map(n => `<div class="core" style="transform:${PLACE[n]} translateZ(${R - 3}px)"></div><div class="f" style="transform:${PLACE[n]} translateZ(${R}px)">${FACE_DOTS[n].map(k => `<i style="grid-area:${P[k][0]}/${P[k][1]}"></i>`).join('')}</div>`).join('') + '</div></div></div>';
+  $('dieBody').after(el); const cube = el.querySelector('.cube'), hop = el.querySelector('.hop'), sh = el.querySelector('.sh'); let a = null, h = null, s2 = null, rate = [0, 0, 0], base = [0, 0, 0];
+  const tf = r => `rotateX(${r[0]}deg) rotateY(${r[1]}deg) rotateZ(${r[2]}deg)`, stop = () => { for (const x of [a, h, s2]) if (x) x.cancel(); a = h = s2 = null; }, now = () => { const t = a ? +a.currentTime || 0 : 0; return base.map((b, i) => (b + rate[i] * t)); };
+  const spin = r => { const from = now().map(v => v % 360); stop(); base = from; rate = r; const T = 60000; a = cube.animate([{ transform: tf(base) }, { transform: tf(base.map((b, i) => b + r[i] * T)) }], { duration: T, iterations: Infinity }); };
+  return {
+    idle() { spin([0.022, 0.034, 0]); h = hop.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-12px)' }, { transform: 'translateY(0)' }], { duration: 2600, iterations: Infinity, easing: 'ease-in-out' }); },
+    roll() { spin([0.92, 0.66, 0.24]); const k = [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-74px) scale(1.12)', easing: 'ease-in' }, { transform: 'translateY(0) scale(1)' }]; h = hop.animate(k, { duration: 430, iterations: Infinity, easing: 'ease-out' }); s2 = sh.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.55)', opacity: .45 }, { transform: 'scale(1)', opacity: 1 }], { duration: 430, iterations: Infinity }); },
+    land(n) { const c = now(), t = SHOW[n], end = c.map((v, i) => { const w = i < 2 ? t[i] : 0; let e = Math.ceil((v - w) / 360) * 360 + w; if (e - v < 130) e += 360; return e; }); stop(); base = end; rate = [0, 0, 0];
+      a = cube.animate([{ transform: tf(c) }, { transform: tf(end) }], { duration: 620, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'forwards' }); h = hop.animate([{ transform: 'translateY(-46px)' }, { transform: 'translateY(0)', offset: .34, easing: 'ease-out' }, { transform: 'translateY(-15px)', offset: .58, easing: 'ease-in' }, { transform: 'translateY(0)', offset: .8 }, { transform: 'translateY(0)' }], { duration: 620 }); }
+  };
+})();
 function setDieFace(n) { const on = new Set(FACE_DOTS[n]); $('dieBody').querySelectorAll('.pip').forEach(p => p.classList.toggle('on', on.has(p.dataset.p))); }
 let diceTimer = null, dieAction = null;
 function dieCaption(html) { $('dieCaption').innerHTML = html; $('dieCaption').classList.toggle('hidden', !html); }
@@ -904,6 +931,7 @@ function offerDie(a, html) {
   dieAction = a; clearInterval(diceTimer);
   const d = $('dice'); d.classList.remove('hidden', 'rolling', 'settled', 'aside'); d.classList.add('ready');
   setDieFace(a.type === 'rollStay' ? 3 : 5); dieCaption(html);
+  if (Die3) Die3.idle();
   $('dieBtn').tabIndex = 0; $('dieBtn').setAttribute('aria-label', a.type === 'rollStay' ? 'Roll for the number of nights' : 'Roll the die');
 }
 function withdrawDie() { if (!dieAction) return; dieAction = null; $('dieBtn').tabIndex = -1; const d = $('dice'); d.classList.remove('ready'); if (!d.classList.contains('rolling') && !d.classList.contains('settled')) d.classList.add('hidden'); }
@@ -912,10 +940,10 @@ function rollDice(caption) {
   dieAction = null; $('dieBtn').tabIndex = -1; clearInterval(diceTimer);
   const d = $('dice'); d.classList.remove('hidden', 'ready', 'settled', 'aside'); d.classList.add('rolling');
   dieCaption(caption || '');
-  Sound.play('dice');
+  Sound.play('dice'); if (Die3) Die3.roll();
   setDieFace(1 + Math.floor(Math.random() * 6)); diceTimer = setInterval(() => setDieFace(1 + Math.floor(Math.random() * 6)), 85);
 }
-function settleDice(n, caption) { Sound.play('diceLand'); clearInterval(diceTimer); setDieFace(n); const d = $('dice'); d.classList.remove('rolling'); d.classList.add('settled'); if (caption !== undefined) dieCaption(caption); }
+function settleDice(n, caption) { Sound.play('diceLand'); clearInterval(diceTimer); setDieFace(n); if (Die3) Die3.land(n); const d = $('dice'); d.classList.remove('rolling'); d.classList.add('settled'); if (caption !== undefined) dieCaption(caption); }
 function hideDice() { clearInterval(diceTimer); dieAction = null; const d = $('dice'); d.classList.add('hidden'); d.classList.remove('ready', 'rolling', 'settled', 'aside'); }
 
 // ---------------------------------------------------------------- planning permission spinner (big; tap it to spin)
@@ -2126,8 +2154,8 @@ function fitInset() {
 async function start() {
   try { await Promise.race([Promise.all(['700 20px "Barlow Condensed"', '600 20px "Barlow Condensed"'].map(f => document.fonts.load(f))), wait(2500)]); } catch (e) {}
   try {
-    view = createBoard3D({ THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass }, $('stage'), BOARD, SCENERY, { tiltShift: false, hour: 9.5 });
-    let autoTier = null; try { autoTier = localStorage.getItem('hotelAutoTier') || (localStorage.getItem('hotelAutoLite') === '1' ? 'lite' : null); } catch (er) {}
+    view = createBoard3D({ THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass, createRemaster }, $('stage'), BOARD, SCENERY, { tiltShift: false, hour: REMASTER ? 16.4 : 9.5, remaster: REMASTER });
+    let autoTier = null; try { if (!REMASTER) autoTier = localStorage.getItem('hotelAutoTier') || (localStorage.getItem('hotelAutoLite') === '1' ? 'lite' : null); } catch (er) {}
     if (!autoTier) { // first launch on this device: a sensible starting guess (Auto still steps up or down from here)
       let gpu = ''; try { const gl = view.renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ''); } catch (er) {}
       const cores = navigator.hardwareConcurrency || 4, mem = navigator.deviceMemory || 8;
@@ -2136,12 +2164,13 @@ async function start() {
     }
     view.onPerf(p => {
       document.body.classList.toggle('lite', plainForced === null ? !!p.lite : plainForced);
-      if (p.mode === 'auto' && (p.tier === 'lite' || p.tier === 'low')) { try { localStorage.setItem('hotelAutoTier', p.tier); } catch (er) {} }
+      if (!REMASTER && p.mode === 'auto' && (p.tier === 'lite' || p.tier === 'low')) { try { localStorage.setItem('hotelAutoTier', p.tier); } catch (er) {} }
       const T = { full: 'full look', lite: 'Lite look', low: 'Low look', custom: 'your own mix of switches' }[p.tier] || p.tier;
       $('gfxNote').textContent = p.mode === 'auto' ? `Auto is using the ${T} on this device.` : p.mode === 'custom' ? 'Custom: ' + T + '.' : `Fixed: ${T}.`;
       document.querySelectorAll('.perfLab input[data-opt]').forEach(cb => { const k = cb.dataset.opt; cb.checked = k === 'lite' ? p.profile === 'lite' : !!(p.opts && p.opts[k]); });
       $('plainOn').checked = document.body.classList.contains('lite');
     });
+    if (REMASTER) { view.remaster().quality = autoTier === 'full' ? 3 : 1; if (autoTier !== 'low' || QS.has('full')) autoTier = 'full'; } // the remaster starts at its best and steps itself down if frames run slow
     view.setQuality($('gfxSel').value || 'auto', { tier: autoTier });
     // is the browser drawing 3D without the graphics chip? Then nothing in the game will make it smooth: say how to fix it.
     try {
@@ -2620,9 +2649,20 @@ function showTitle() {
   const sv = loadGame();
   $('tResume').classList.toggle('hidden', !(sv && sv.winner === null));
   if (sv && sv.winner === null) $('tResumeSub').textContent = `${sv.players.map(p => p.name).join(', ')} · turn ${sv.turn + 1}`;
-  if (view) { view.flyTo('home'); setTimeout(() => { if (!$('title').classList.contains('hidden')) { view.controls.autoRotate = true; view.controls.autoRotateSpeed = 0.35; } }, 2600); }
+  titleFilm(true);
+  if (view && !filming) { view.flyTo('home'); setTimeout(() => { if (!$('title').classList.contains('hidden')) { view.controls.autoRotate = true; view.controls.autoRotateSpeed = 0.35; } }, 2600); }
 }
-function hideTitle() { $('title').classList.add('hidden'); if (view) view.controls.autoRotate = false; titlePane('tMain'); }
+function hideTitle() { $('title').classList.add('hidden'); if (view) view.controls.autoRotate = false; titlePane('tMain'); titleFilm(false); }
+// remastered: the menu plays over a film of the finished resort, every hotel built; leaving the menu clears the board again
+let filming = false;
+function titleFilm(on) {
+  if (!REMASTER || !view || !view.remaster() || on === filming) return; filming = on;
+  if (on) {
+    HOTELS.forEach((id, i) => { view.setHotel(id, BOARD.hotels[id].stages.length - 1, true, false); view.setOwner(id, i % 4, false); });
+    [3, 11, 20, 26].forEach((sp, i) => { view.setCar(i, true); view.moveCar(i, sp, false); });
+    if (!reduceMotion) view.remaster().cinema(true);
+  } else { view.remaster().cinema(false); resetBoard(); }
+}
 function titlePane(id) {
   for (const p of ['tMain', 'tJoinPane', 'tSettingsPane']) $(p).classList.toggle('hidden', p !== id);
   // Settings borrows the table options card from the game panel, and gives it back
@@ -2630,7 +2670,7 @@ function titlePane(id) {
   if (id === 'tSettingsPane') { if (!tableHome) tableHome = { parent: card.parentElement, next: card.nextSibling }; $('tSettingsSlot').appendChild(card); card.open = true; $('newBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden'); }
   else if (tableHome && card.parentElement === $('tSettingsSlot')) { tableHome.parent.insertBefore(card, tableHome.next); card.open = false; if (NET.mode !== 'player') $('newBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden'); }
 }
-function openPlayTV() { const url = (relayHere ? baseURL() : RELAY_HOME + '/') + '?tv'; if (relayHere) location.href = url; else window.open(url, '_blank'); }
+function openPlayTV() { const url = (relayHere ? baseURL() : RELAY_HOME + '/') + '?tv' + (REMASTER ? '&remaster' : ''); if (relayHere) location.href = url; else window.open(url, '_blank'); }
 function joinCode() {
   const code = $('tCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4) { toast('Type the code shown on the TV.', 'bad'); $('tCode').focus(); return; }

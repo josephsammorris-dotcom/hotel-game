@@ -71,3 +71,10 @@ in Cloudflare (Workers & Pages → Create application → GitHub), every push to
 
 Sound sources and licences are listed in-game (Table options → Sound credits) and in `src/sound.js`.
 Original board game © MB Games, 1986; this is a fan recreation for personal play.
+
+## Remastered edition
+
+Add `?remaster` to the address (for a TV: `?tv&remaster`; phones join as usual and keep the light look). It is the same game with a high-end
+renderer layered on top: `src/remaster.js` (lighting, grass, trees, water, windows, lens effects, wildlife, title film) and `src/remaster.css`
+(menus and in-game display). Without the flag neither changes anything. If frames run slow it sheds detail in steps (sharpness, then its own
+quality levels 3 to 0, then the ordinary Lite and Low looks).
