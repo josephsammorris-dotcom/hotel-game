@@ -10,7 +10,7 @@ board3d = read('board3d.js').replace("if (typeof module !== 'undefined') module.
 page = (read('game.template.html').replace('%%REMASTER_CSS%%', read('remaster.css'))
         .replace('%%BOARD%%', data('board-1986.js'))
         .replace('%%SCENERY%%', data('scenery-1986.js'))
-        .replace('%%BOARD3D%%', board3d + '\n' + read('remaster.js').replace("if (typeof module !== 'undefined') module.exports = createRemaster;", ""))
+        .replace('%%BOARD3D%%', board3d + '\n' + read('remaster-models.js').replace("if (typeof module !== 'undefined') module.exports = createModels;", "") + '\n' + read('remaster.js').replace("if (typeof module !== 'undefined') module.exports = createRemaster;", ""))
         .replace('%%ENGINE%%', read('engine.js'))
         .replace('%%BOTS%%', read('bots.js'))
         .replace('%%SOUND%%', read('sound-assets.js') + '\n' + read('sound.js')))

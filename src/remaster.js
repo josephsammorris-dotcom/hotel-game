@@ -79,6 +79,24 @@ function createRemaster(api) {
   }
   const own = (m, key, fn) => { m.userData.rm = true; m.onBeforeCompile = fn; m.customProgramCacheKey = () => 'rm-' + key; m.needsUpdate = true; return m; };
 
+  // ---------------------------------------------------------------- new buildings and cars (remaster-models.js) take the place of the board's own
+  if (api.createModels) {
+    const md = api.createModels({ THREE, mergeGeometries, own, M, plateTex: api.plateTex, nightMats: api.nightMats }), dress = o => o.traverse(q => { if (q.isMesh) { q.castShadow = q.material.alphaTest === 0; q.receiveShadow = true; } });
+    for (const id in api.hotels) { const def = scenery.hotels[id]; api.hotels[id].pieces.forEach((old, k) => {
+      const p = def.pieces[k], g = md.build(p.style, p, def.ring), roof = p.style === 'hut' ? old.children.filter(c => c.isGroup) : [];
+      old.traverse(o => { const i = api.pickables.indexOf(o); if (i >= 0 && !roof.some(r => r.children.includes(o))) api.pickables.splice(i, 1); }); old.clear(); old.add(...g.children.slice(), ...roof); dress(old); old.traverse(o => { if (o.isMesh) { o.userData.hotel = id; if (!api.pickables.includes(o)) api.pickables.push(o); } }); }); }
+    scene.userData.landmarks.forEach((old, i) => { const g = i ? md.townHall(scenery.landmarks.townHall) : md.bank(scenery.landmarks.bank); old.clear(); old.add(...g.children.slice()); dress(old); });
+    { api.entranceGeo.computeBoundingBox(); const b = api.entranceGeo.boundingBox; api.entranceGeo.copy(md.entrance(b.max.x - b.min.x, b.max.z - b.min.z, b.max.y)); M.entrance = md.solidMat; }
+    // rubber, chrome, rims and cabin of a car: one vertex-coloured mesh instead of a dozen small ones
+    const trim = own(new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, envMapIntensity: 1.3, defines: { RM_PLAIN: 1 } }), 'cartrim', sh => {
+      sh.vertexShader = sh.vertexShader.replace('void main() {', 'attribute vec2 aRM; varying vec2 vRM;\nvoid main() { vRM = aRM;');
+      sh.fragmentShader = sh.fragmentShader.replace('void main() {', 'varying vec2 vRM;\nvoid main() {').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = vRM.x;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = vRM.y;'); });
+    const slim = g => { const L = []; g.updateMatrixWorld(true); const inv = g.matrixWorld.clone().invert(); g.traverse(o => { const q = o.material; if (!o.isMesh || !q.isMeshStandardMaterial || q.isMeshPhysicalMaterial || q.map || q.transparent || q.emissive.getHex()) return; L.push(o); });
+      if (!L.length) return; const parts = L.map(o => { const s = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone(), n = s.attributes.position.count, q = o.material, C = new Float32Array(n * 3), R = new Float32Array(n * 2); for (let i = 0; i < n; i++) { C.set([q.color.r, q.color.g, q.color.b], i * 3); R.set([q.roughness, q.metalness], i * 2); } const t = new THREE.BufferGeometry(); t.setAttribute('position', s.attributes.position); t.setAttribute('normal', s.attributes.normal); t.setAttribute('color', new THREE.BufferAttribute(C, 3)); t.setAttribute('aRM', new THREE.BufferAttribute(R, 2)); t.applyMatrix4(o.matrixWorld.clone().premultiply(inv)); o.removeFromParent(); return t; });
+      g.add(new THREE.Mesh(mergeGeometries(parts), trim)); };
+    cars.forEach((c, i) => { const d = c.userData, m = md.car(i, scenery.playerColours[i]); d.body.clear(); slim(m.body); d.body.add(...m.body.children.slice()); api.mergeRigid(d.body); for (const w of d.wheels) { w.clear(); const mw = m.wheel(); slim(mw); w.add(...mw.children.slice()); api.mergeRigid(w); } [d.body, ...d.wheels].forEach(g => g.traverse(q => { if (q.isMesh) { q.castShadow = !q.material.transparent && (g !== d.body || q.material !== trim); q.receiveShadow = true; q.userData.rmCar = true; } })); });
+  }
+
   // ---------------------------------------------------------------- sky: one shader for the dome you see and the light it casts
   const skyUni = Object.assign(skyU, { uT: { value: 0 }, uCover: { value: 0.2 }, uDay: { value: 1 }, uGround: { value: C('#8d9166') }, uGlow: { value: 1 }, uEnv: { value: 0 } });
   const skyMat = new THREE.ShaderMaterial({ uniforms: skyUni, side: THREE.BackSide, depthWrite: false, fog: false,
@@ -221,7 +239,7 @@ function createRemaster(api) {
   }
   scene.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshPhysicalMaterial && m.map && m.clearcoat === 0.7) { m.clearcoat = 0.12; m.roughness = 0.6; m.defines = Object.assign(m.defines || {}, { RM_PLAIN: 1 }); m.needsUpdate = true; } }); // sign boards: no glare over the lettering
   // cars: deep lacquer that mirrors the sky; signs and glass keep their clean print
-  for (const c of cars) c.traverse(o => { for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) { m.defines = Object.assign(m.defines || {}, { RM_PLAIN: 1 }); if (m.clearcoat === 1 && m.metalness === 0) { m.metalness = 0.35; m.roughness = 0.32; m.clearcoatRoughness = 0.02; m.envMapIntensity = 1.5; } m.needsUpdate = true; } });
+  for (const c of cars) c.traverse(o => { if (!o.userData.rmCar) for (const m of [].concat(o.material || [])) if (m.isMeshStandardMaterial) { m.defines = Object.assign(m.defines || {}, { RM_PLAIN: 1 }); if (m.clearcoat === 1 && m.metalness === 0) { m.metalness = 0.35; m.roughness = 0.32; m.clearcoatRoughness = 0.02; m.envMapIntensity = 1.5; } m.needsUpdate = true; } });
 
   // ---------------------------------------------------------------- foliage: leaves scattered over a hidden core, lit as one soft shape
   const leafMat = own(new THREE.MeshStandardMaterial({ color: '#ffffff', vertexColors: true, roughness: 0.78, side: THREE.DoubleSide, defines: { RM_PLAIN: 1 } }), 'leaf', sh => {

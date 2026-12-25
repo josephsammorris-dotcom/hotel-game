@@ -76,5 +76,6 @@ Original board game © MB Games, 1986; this is a fan recreation for personal pla
 
 Add `?remaster` to the address (for a TV: `?tv&remaster`; phones join as usual and keep the light look). It is the same game with a high-end
 renderer layered on top: `src/remaster.js` (lighting, grass, trees, water, windows, lens effects, wildlife, title film) and `src/remaster.css`
+- `src/remaster-models.js`: remastered edition: the hotels, Bank, Town Hall, entrances and the four player cars
 (menus and in-game display). Without the flag neither changes anything. If frames run slow it sheds detail in steps (sharpness, then its own
 quality levels 3 to 0, then the ordinary Lite and Low looks).

@@ -2152,9 +2152,9 @@ function fitInset() {
 
 // ---------------------------------------------------------------- boot
 async function start() {
-  try { await Promise.race([Promise.all(['700 20px "Barlow Condensed"', '600 20px "Barlow Condensed"'].map(f => document.fonts.load(f))), wait(2500)]); } catch (e) {}
+  try { await Promise.race([Promise.all(['700 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', ...(REMASTER ? ['400 20px "Marcellus"'] : [])].map(f => document.fonts.load(f))), wait(2500)]); } catch (e) {}
   try {
-    view = createBoard3D({ THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass, createRemaster }, $('stage'), BOARD, SCENERY, { tiltShift: false, hour: REMASTER ? 16.4 : 9.5, remaster: REMASTER });
+    view = createBoard3D({ THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass, createRemaster, createModels }, $('stage'), BOARD, SCENERY, { tiltShift: false, hour: REMASTER ? 16.4 : 9.5, remaster: REMASTER });
     let autoTier = null; try { if (!REMASTER) autoTier = localStorage.getItem('hotelAutoTier') || (localStorage.getItem('hotelAutoLite') === '1' ? 'lite' : null); } catch (er) {}
     if (!autoTier) { // first launch on this device: a sensible starting guess (Auto still steps up or down from here)
       let gpu = ''; try { const gl = view.renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ''); } catch (er) {}

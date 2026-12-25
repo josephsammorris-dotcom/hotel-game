@@ -911,7 +911,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     const flagPole = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 6), M.white); flagPole.position.y = 1.1; gp.add(flagPole);
     return at(shadowed(gp), l.x, l.y, l.rot);
   }
-  scene.add(bank(scenery.landmarks.bank), townHall(scenery.landmarks.townHall));
+  scene.userData.landmarks = [bank(scenery.landmarks.bank), townHall(scenery.landmarks.townHall)]; scene.add(...scene.userData.landmarks);
   { const lm = scenery.landmarks; footprints.push([lm.bank.x, lm.bank.y, 50], [lm.townHall.x, lm.townHall.y, 34]); }
   { const R = scenery.hotels.etoile.ring; scene.add(fountain(R.x, R.y)); footprints.push([R.x, R.y, R.r1 + 26]); }
   for (const id in scenery.hotels) for (const [x, y] of scenery.hotels[id].lamps || []) {
@@ -2632,7 +2632,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
   // The remastered edition (?remaster) is a separate module (remaster.js) that re-dresses the finished scene. Without it nothing here changes.
   const rmT0 = performance.now(); if (opts.remaster && deps.createRemaster) RM = deps.createRemaster({ THREE, mergeGeometries, renderer, scene, camera, controls, composer, ShaderPass, sun, moon, hemi, fill, sky, skyU, M, treeParts, treeSlot, waterMat, waterNormal,
     wetMats, nightMats, glowMats, clouds, cars, env, wcur, sunDir: _sd, passes: { gtao, bloom, farBlur, grade, tsH, tsV }, wx, wz, U, ROAD_Y, ROAD_W, curve, frameAt, scenery, board, inOcean, coastPts, coastN, oceanPoly, SEA_Y, bounds: [wx(bx0), wz(by0), wx(bx1), wz(by1)],
-    footprints, hotels, perf, opt, fwPoints, isLite: () => liteProfile, driver: () => driver, reduceMotion, homeView, anims, rnd, DPR, pmrem, emitEnv });
+    footprints, hotels, pickables, entranceGeo, plateTex: numberPlateTex, mergeRigid, createModels: deps.createModels, perf, opt, fwPoints, isLite: () => liteProfile, driver: () => driver, reduceMotion, homeView, anims, rnd, DPR, pmrem, emitEnv });
   if (RM) RM.setupMs = Math.round(performance.now() - rmT0);
   updateTreeInstances();
   scene.updateMatrixWorld(true);
