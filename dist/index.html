@@ -616,6 +616,7 @@ body.lite{--glass:rgba(28,26,24,.93)}
 .tLogo{font:700 clamp(4rem,12vw,6.6rem)/.86 "Barlow Condensed",sans-serif;letter-spacing:.08em;margin:6px 0 4px;color:var(--gold);text-shadow:0 4px 0 #a5800b,0 10px 30px rgba(0,0,0,.55)}
 .tSub{margin:0;font-size:1.02rem;color:var(--ink);text-shadow:0 2px 8px rgba(0,0,0,.6)}
 .tMenu{display:grid;gap:10px}
+#lookLab[hidden]{display:none}
 .tBig{display:flex;align-items:center;gap:14px;text-align:left;padding:14px 16px;border-radius:14px;background:var(--glass);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--line);min-height:64px;transition:transform .15s,border-color .15s}
 .tBig:hover{transform:translateX(4px);border-color:rgba(255,255,255,.35)}
 .tBig b{display:block;font:700 1.25rem "Barlow Condensed",sans-serif;letter-spacing:.04em;text-transform:uppercase}
@@ -776,6 +777,7 @@ body.remaster.lite .panel,body.remaster.lite .pseg{backdrop-filter:none;-webkit-
         <label class="sndRow"><input type="checkbox" id="musOn"> Music <input type="range" id="musVol" min="0" max="1" step="0.05" aria-label="Music volume"></label>
         <label class="sndRow"><input type="checkbox" id="sfxOn"> Sounds <input type="range" id="sfxVol" min="0" max="1" step="0.05" aria-label="Sound effects volume"></label>
         <label>Graphics <select id="gfxSel"><option value="auto">Auto</option><option value="high">Full</option><option value="lite">Lite</option><option value="low">Low</option><option value="custom" hidden>Custom</option></select></label>
+        <label id="lookLab" hidden>Look <select id="lookSel"><option value="remaster">Remastered</option><option value="classic">Classic (lighter)</option></select></label>
         <div class="note" id="gfxNote" style="margin-top:2px"></div>
         <details class="perfLab"><summary class="note">Advanced: frame rate &amp; performance switches</summary>
           <label class="sndRow"><input type="checkbox" id="fpsOn"> Show frame rate</label>
@@ -4348,7 +4350,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     for (const k in P) if (P[k] === undefined || P[k] === null) delete P[k];
     const glossy = m.roughness < 0.3;
     n = glossy ? new THREE.MeshPhongMaterial(Object.assign(P, { shininess: 40 + (0.3 - m.roughness) * 220, specular: new THREE.Color(0x2a2a2a) })) : new THREE.MeshLambertMaterial(P);
-    n.color = m.color; n.emissive = m.emissive; if (m.normalMap) n.normalScale = m.normalScale;
+    n.color = m.userData.simpleTint || m.color; n.emissive = m.emissive; if (m.normalMap) n.normalScale = m.normalScale;
     if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !m.userData.rm) n.onBeforeCompile = m.onBeforeCompile;
     simpleOf.set(m, n); origOf.set(n, m); return n;
   }
@@ -4371,7 +4373,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
       for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); tmp.add(new THREE.Mesh(g, simpleFor(m))); } });
     return renderer.compileAsync(tmp, camera, scene).catch(() => {}).then(() => g.dispose());
   }
-  function syncSimple() { simpleAmb.intensity = SIMPLE_AMB * scene.environmentIntensity; for (const [m, n] of simpleOf) { n.opacity = m.opacity; n.emissiveIntensity = m.emissiveIntensity; n.visible = m.visible; n.transparent = m.transparent; } }
+  function syncSimple() { simpleAmb.intensity = (RM ? scene.userData.simpleFill || 2.3 : SIMPLE_AMB) * scene.environmentIntensity; /* the remaster's sun is stronger, so it needs less fill */ for (const [m, n] of simpleOf) { n.opacity = m.opacity; n.emissiveIntensity = m.emissiveIntensity; n.visible = m.visible; n.transparent = m.transparent; } }
 
   // painted shadows: a soft dark disc under each building, car and tree; the real-time shadow map is switched off
   let blobs = null;
@@ -5237,6 +5239,7 @@ function createRemaster(api) {
   // ---------------------------------------------------------------- new buildings and cars (remaster-models.js) take the place of the board's own
   if (api.createModels) {
     const md = api.createModels({ THREE, mergeGeometries, own, M, plateTex: api.plateTex, nightMats: api.nightMats }), dress = o => o.traverse(q => { if (q.isMesh) { q.castShadow = q.material.alphaTest === 0; q.receiveShadow = true; } });
+    scene.userData.simpleGlass = md.glassMat.userData.simpleTint = new THREE.Color('#7d8c98'); // Low has no rooms behind the panes: plain glass by day, a warm glow at night
     for (const id in api.hotels) { const def = scenery.hotels[id]; api.hotels[id].pieces.forEach((old, k) => {
       const p = def.pieces[k], g = md.build(p.style, p, def.ring), roof = p.style === 'hut' ? old.children.filter(c => c.isGroup) : [];
       old.traverse(o => { const i = api.pickables.indexOf(o); if (i >= 0 && !roof.some(r => r.children.includes(o))) api.pickables.splice(i, 1); }); old.clear(); old.add(...g.children.slice(), ...roof); dress(old); old.traverse(o => { if (o.isMesh) { o.userData.hotel = id; if (!api.pickables.includes(o)) api.pickables.push(o); } }); }); }
@@ -5650,6 +5653,7 @@ function createRemaster(api) {
     skyUni.sunDir.value.copy(day < 0.3 ? api.moon.position : sunDir).normalize();
     sun.intensity *= 2.25; sun.color.lerp(_c1, warm * 0.62); sun.shadow.radius = 1 / (sun.shadow.camera.right - sun.shadow.camera.left); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012;
     api.hemi.intensity *= lerp(1.1, 0.32, day); api.fill.intensity *= 0.15; api.moon.intensity *= 2.6; scene.environmentIntensity = lerp(0.95, 0.56, day) * (1 - wcur.dim * 0.15); renderer.toneMappingExposure = lerp(1.18, 0.99, day);
+    scene.userData.simpleFill = lerp(0.75, 2.3, day); if (scene.userData.simpleGlass) scene.userData.simpleGlass.setRGB(lerp(0.2, 2.6, B[1]), lerp(0.26, 1.9, B[1]), lerp(0.32, 0.95, B[1]));
     skyUni.uT.value = time; skyUni.uCover.value = wcur.cover; skyUni.uDay.value = day; skyUni.uGlow.value = low * 1.15;
     if (day > 0.1) { skyUni.top.value.lerp(_c2, 0.7 * day * (1 - wcur.cover * 0.7)); }
     skyUni.horizon.value.lerp(_c3, 0.85 * day * (1 - wcur.cover * 0.75) * (1 - wcur.mist)).lerp(_c4, (warm * 0.05 + low * 0.66) * day); scene.fog.color.copy(skyUni.horizon.value);
@@ -5714,7 +5718,14 @@ let gameGen = 0; // bumped whenever a game is thrown away, so a move still anima
 // ---- multi-screen play. ?tv: this screen is the table (the referee: it checks moves and runs computer players).
 // ?join=CODE: this screen is one player's phone. Otherwise: pass-and-play on one screen, as before.
 const QS = new URLSearchParams(location.search);
-const REMASTER = QS.has('remaster') || !!window.HOTEL_REMASTER; // the remastered look (src/remaster.js)
+// The look: remastered (src/remaster.js) unless this is a player's phone, ?classic is in the address, or Classic was picked in Settings.
+// A device that crashed while loading the remaster last time (the mark was never cleared) gets the classic look instead of crashing again.
+const lookMem = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+const lookForced = typeof window.HOTEL_REMASTER === 'boolean' || QS.has('classic') || QS.has('remaster') || !!QS.get('join');
+const lookCrashed = !lookForced && lookMem.get('hotelRmBoot') === '1' && lookMem.get('hotelLook') !== 'classic';
+if (lookCrashed) { lookMem.set('hotelLook', 'classic'); lookMem.set('hotelRmBoot', null); }
+const REMASTER = typeof window.HOTEL_REMASTER === 'boolean' ? window.HOTEL_REMASTER : QS.has('classic') ? false : QS.has('remaster') ? true : QS.get('join') ? false : lookMem.get('hotelLook') !== 'classic';
+if (REMASTER && !lookForced) { lookMem.set('hotelRmBoot', '1'); window.addEventListener('pagehide', () => lookMem.set('hotelRmBoot', null)); }
 if (REMASTER) {
   document.body.classList.add('remaster'); document.title = 'Hotel Remastered';
   const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Marcellus&display=swap'; document.head.appendChild(l);
@@ -5986,7 +5997,7 @@ $('sndCredits').innerHTML = (Sound.credits || []).map(c => `<li>${esc(c)}</li>`)
 let plainForced = null; // null: follow Auto; true/false: set by the Plain panels switch
 $('gfxSel').onchange = e => {
   const q = e.target.value; if (q === 'custom') return;
-  try { localStorage.setItem('hotelGfx', q); localStorage.removeItem('hotelAutoTier'); localStorage.removeItem('hotelAutoLite'); } catch (er) {}
+  try { localStorage.setItem('hotelGfx', q); localStorage.removeItem('hotelAutoTier'); localStorage.removeItem('hotelAutoLite'); localStorage.removeItem('hotelRmTier'); } catch (er) {}
   plainForced = null; $('sharpSel').value = 'auto'; view.setQuality(q, { tier: 'full' });
 };
 document.querySelectorAll('.perfLab input[data-opt]').forEach(cb => cb.onchange = () => { view.setOptions({ [cb.dataset.opt]: cb.checked }); $('gfxSel').value = 'custom'; });
@@ -6995,6 +7006,7 @@ async function start() {
   try { await Promise.race([Promise.all(['700 20px "Barlow Condensed"', '600 20px "Barlow Condensed"', ...(REMASTER ? ['400 20px "Marcellus"'] : [])].map(f => document.fonts.load(f))), wait(2500)]); } catch (e) {}
   try {
     view = createBoard3D({ THREE, OrbitControls, EffectComposer, RenderPass, ShaderPass, OutputPass, RoomEnvironment, mergeGeometries, UnrealBloomPass, toCreasedNormals, GTAOPass, createRemaster, createModels }, $('stage'), BOARD, SCENERY, { tiltShift: false, hour: REMASTER ? 16.4 : 9.5, remaster: REMASTER });
+    const rmTier = REMASTER ? lookMem.get('hotelRmTier') || (lookMem.get('hotelAutoTier') === 'low' ? 'low' : null) : null; // a look this device has already had to step down to
     let autoTier = null; try { if (!REMASTER) autoTier = localStorage.getItem('hotelAutoTier') || (localStorage.getItem('hotelAutoLite') === '1' ? 'lite' : null); } catch (er) {}
     if (!autoTier) { // first launch on this device: a sensible starting guess (Auto still steps up or down from here)
       let gpu = ''; try { const gl = view.renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info'); gpu = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : ''); } catch (er) {}
@@ -7005,12 +7017,13 @@ async function start() {
     view.onPerf(p => {
       document.body.classList.toggle('lite', plainForced === null ? !!p.lite : plainForced);
       if (!REMASTER && p.mode === 'auto' && (p.tier === 'lite' || p.tier === 'low')) { try { localStorage.setItem('hotelAutoTier', p.tier); } catch (er) {} }
+      if (REMASTER && p.mode === 'auto' && p.tier !== 'custom') lookMem.set('hotelRmTier', p.tier === 'full' ? null : p.tier);
       const T = { full: 'full look', lite: 'Lite look', low: 'Low look', custom: 'your own mix of switches' }[p.tier] || p.tier;
       $('gfxNote').textContent = p.mode === 'auto' ? `Auto is using the ${T} on this device.` : p.mode === 'custom' ? 'Custom: ' + T + '.' : `Fixed: ${T}.`;
       document.querySelectorAll('.perfLab input[data-opt]').forEach(cb => { const k = cb.dataset.opt; cb.checked = k === 'lite' ? p.profile === 'lite' : !!(p.opts && p.opts[k]); });
       $('plainOn').checked = document.body.classList.contains('lite');
     });
-    if (REMASTER) { view.remaster().quality = autoTier === 'full' ? 3 : 1; if (autoTier !== 'low' || QS.has('full')) autoTier = 'full'; } // the remaster starts at its best and steps itself down if frames run slow
+    if (REMASTER) { view.remaster().quality = autoTier === 'full' ? 3 : 1; if (autoTier !== 'low' || QS.has('full')) autoTier = 'full'; if (rmTier && !QS.has('full')) autoTier = rmTier; } // the remaster starts at its best and steps itself down if frames run slow
     view.setQuality($('gfxSel').value || 'auto', { tier: autoTier });
     // is the browser drawing 3D without the graphics chip? Then nothing in the game will make it smooth: say how to fix it.
     try {
@@ -7028,10 +7041,15 @@ async function start() {
     setInterval(() => Sound.weather(view.getEnv()), 1500);
   } catch (err) {
     console.error(err);
+    if (REMASTER && window.HOTEL_REMASTER !== true && !QS.has('remaster')) { lookMem.set('hotelLook', 'classic'); lookMem.set('hotelRmBoot', null); QS.set('classic', ''); location.replace(location.pathname + '?' + QS); return; } // the remaster would not start here: use the classic look
     $('loading').innerHTML = '<div style="max-width:32ch;text-align:center;line-height:1.5">This device could not start 3D graphics. Try another browser, or turn on hardware acceleration.</div>';
     return;
   }
   window.hotelView = view; window.BOARD = BOARD;
+  if (REMASTER && !lookForced) setTimeout(() => lookMem.set('hotelRmBoot', null), 10000);
+  if (lookCrashed) setTimeout(() => toast('Using the classic look: the remastered one did not finish loading last time. You can switch back in Settings.'), 2500);
+  if (typeof window.HOTEL_REMASTER !== 'boolean' && NET.mode !== 'player') { $('lookLab').hidden = false; $('lookSel').value = REMASTER ? 'remaster' : 'classic';
+    $('lookSel').onchange = () => { lookMem.set('hotelLook', $('lookSel').value); lookMem.set('hotelRmBoot', null); lookMem.set('hotelRmTier', null); QS.delete('classic'); QS.delete('remaster'); if ($('lookSel').value === 'classic' && lookMem.get('hotelLook') !== 'classic') QS.set('classic', ''); const q = String(QS).replace(/=(?=&|$)/g, ''); location.replace(location.pathname + (q ? '?' + q : '')); }; }
   fitInset(); window.addEventListener('resize', () => { fitInset(); });
   const mo = new MutationObserver(fitInset); mo.observe($('setupPanel'), { attributes: true }); mo.observe($('gamePanel'), { attributes: true });
   new ResizeObserver(() => fitTvSpace()).observe($('tv'));
@@ -7510,7 +7528,7 @@ function titlePane(id) {
   if (id === 'tSettingsPane') { if (!tableHome) tableHome = { parent: card.parentElement, next: card.nextSibling }; $('tSettingsSlot').appendChild(card); card.open = true; $('newBtn').classList.add('hidden'); $('menuBtn').classList.add('hidden'); }
   else if (tableHome && card.parentElement === $('tSettingsSlot')) { tableHome.parent.insertBefore(card, tableHome.next); card.open = false; if (NET.mode !== 'player') $('newBtn').classList.remove('hidden'); $('menuBtn').classList.remove('hidden'); }
 }
-function openPlayTV() { const url = (relayHere ? baseURL() : RELAY_HOME + '/') + '?tv' + (REMASTER ? '&remaster' : ''); if (relayHere) location.href = url; else window.open(url, '_blank'); }
+function openPlayTV() { const url = (relayHere ? baseURL() : RELAY_HOME + '/') + '?tv' + (REMASTER ? '' : '&classic'); if (relayHere) location.href = url; else window.open(url, '_blank'); }
 function joinCode() {
   const code = $('tCode').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length < 4) { toast('Type the code shown on the TV.', 'bad'); $('tCode').focus(); return; }

@@ -2334,7 +2334,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     for (const k in P) if (P[k] === undefined || P[k] === null) delete P[k];
     const glossy = m.roughness < 0.3;
     n = glossy ? new THREE.MeshPhongMaterial(Object.assign(P, { shininess: 40 + (0.3 - m.roughness) * 220, specular: new THREE.Color(0x2a2a2a) })) : new THREE.MeshLambertMaterial(P);
-    n.color = m.color; n.emissive = m.emissive; if (m.normalMap) n.normalScale = m.normalScale;
+    n.color = m.userData.simpleTint || m.color; n.emissive = m.emissive; if (m.normalMap) n.normalScale = m.normalScale;
     if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile') && !m.userData.rm) n.onBeforeCompile = m.onBeforeCompile;
     simpleOf.set(m, n); origOf.set(n, m); return n;
   }
@@ -2357,7 +2357,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
       for (const m of [].concat(o.material)) if (m.isMeshStandardMaterial && !seen.has(m)) { seen.add(m); tmp.add(new THREE.Mesh(g, simpleFor(m))); } });
     return renderer.compileAsync(tmp, camera, scene).catch(() => {}).then(() => g.dispose());
   }
-  function syncSimple() { simpleAmb.intensity = SIMPLE_AMB * scene.environmentIntensity; for (const [m, n] of simpleOf) { n.opacity = m.opacity; n.emissiveIntensity = m.emissiveIntensity; n.visible = m.visible; n.transparent = m.transparent; } }
+  function syncSimple() { simpleAmb.intensity = (RM ? scene.userData.simpleFill || 2.3 : SIMPLE_AMB) * scene.environmentIntensity; /* the remaster's sun is stronger, so it needs less fill */ for (const [m, n] of simpleOf) { n.opacity = m.opacity; n.emissiveIntensity = m.emissiveIntensity; n.visible = m.visible; n.transparent = m.transparent; } }
 
   // painted shadows: a soft dark disc under each building, car and tree; the real-time shadow map is switched off
   let blobs = null;

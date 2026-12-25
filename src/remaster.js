@@ -82,6 +82,7 @@ function createRemaster(api) {
   // ---------------------------------------------------------------- new buildings and cars (remaster-models.js) take the place of the board's own
   if (api.createModels) {
     const md = api.createModels({ THREE, mergeGeometries, own, M, plateTex: api.plateTex, nightMats: api.nightMats }), dress = o => o.traverse(q => { if (q.isMesh) { q.castShadow = q.material.alphaTest === 0; q.receiveShadow = true; } });
+    scene.userData.simpleGlass = md.glassMat.userData.simpleTint = new THREE.Color('#7d8c98'); // Low has no rooms behind the panes: plain glass by day, a warm glow at night
     for (const id in api.hotels) { const def = scenery.hotels[id]; api.hotels[id].pieces.forEach((old, k) => {
       const p = def.pieces[k], g = md.build(p.style, p, def.ring), roof = p.style === 'hut' ? old.children.filter(c => c.isGroup) : [];
       old.traverse(o => { const i = api.pickables.indexOf(o); if (i >= 0 && !roof.some(r => r.children.includes(o))) api.pickables.splice(i, 1); }); old.clear(); old.add(...g.children.slice(), ...roof); dress(old); old.traverse(o => { if (o.isMesh) { o.userData.hotel = id; if (!api.pickables.includes(o)) api.pickables.push(o); } }); }); }
@@ -495,6 +496,7 @@ function createRemaster(api) {
     skyUni.sunDir.value.copy(day < 0.3 ? api.moon.position : sunDir).normalize();
     sun.intensity *= 2.25; sun.color.lerp(_c1, warm * 0.62); sun.shadow.radius = 1 / (sun.shadow.camera.right - sun.shadow.camera.left); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.012;
     api.hemi.intensity *= lerp(1.1, 0.32, day); api.fill.intensity *= 0.15; api.moon.intensity *= 2.6; scene.environmentIntensity = lerp(0.95, 0.56, day) * (1 - wcur.dim * 0.15); renderer.toneMappingExposure = lerp(1.18, 0.99, day);
+    scene.userData.simpleFill = lerp(0.75, 2.3, day); if (scene.userData.simpleGlass) scene.userData.simpleGlass.setRGB(lerp(0.2, 2.6, B[1]), lerp(0.26, 1.9, B[1]), lerp(0.32, 0.95, B[1]));
     skyUni.uT.value = time; skyUni.uCover.value = wcur.cover; skyUni.uDay.value = day; skyUni.uGlow.value = low * 1.15;
     if (day > 0.1) { skyUni.top.value.lerp(_c2, 0.7 * day * (1 - wcur.cover * 0.7)); }
     skyUni.horizon.value.lerp(_c3, 0.85 * day * (1 - wcur.cover * 0.75) * (1 - wcur.mist)).lerp(_c4, (warm * 0.05 + low * 0.66) * day); scene.fog.color.copy(skyUni.horizon.value);
