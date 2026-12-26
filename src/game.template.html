@@ -231,6 +231,7 @@ input[type=text],input[type=number],select{font:inherit;color:var(--ink);backgro
 .flyer.bill{width:76px;height:40px;font-size:13px}
 .stamp{position:fixed;top:40%;left:calc(50% + var(--insetL) / 2);z-index:9;pointer-events:none;border:7px double #c8322b;color:#c8322b;font:700 2.7rem/1 "Barlow Condensed",sans-serif;letter-spacing:.08em;padding:14px 26px 12px;border-radius:12px;background:rgba(251,247,238,.95);text-transform:uppercase;text-align:center;box-shadow:0 24px 60px rgba(0,0,0,.45);opacity:0;transform:translate(-50%,-50%) rotate(-7deg)}
 .stamp small{display:block;font:600 .95rem/1.3 "Work Sans",sans-serif;letter-spacing:0;color:#2a241c;text-transform:none;margin-top:8px;max-width:30ch}
+body.wrecking #landed,body.wrecking #dice,body.wrecking #stamp,body.wrecking #toast,body.wrecking #stay{opacity:0!important;pointer-events:none!important}
 .stamp.go{animation:stampIn 2.9s cubic-bezier(.2,.8,.2,1) forwards}
 @keyframes stampIn{0%{opacity:0;transform:translate(-50%,-50%) rotate(-7deg) scale(2.6)}11%{opacity:1;transform:translate(-50%,-50%) rotate(-7deg) scale(.94)}17%{transform:translate(-50%,-50%) rotate(-7deg) scale(1.03)}23%,84%{opacity:1;transform:translate(-50%,-50%) rotate(-7deg) scale(1)}100%{opacity:0;transform:translate(-50%,-50%) rotate(-7deg) scale(1)}}
 .mat.pulse{animation:matPulse .9s ease-out}
@@ -920,14 +921,14 @@ const Die3 = (() => {
   if (!REMASTER || reduceMotion) { if (REMASTER) document.body.classList.add('flatDie'); return null; }
   const P = { tl: [1, 1], tr: [1, 3], ml: [2, 1], c: [2, 2], mr: [2, 3], bl: [3, 1], br: [3, 3] }, PLACE = { 1: '', 6: 'rotateY(180deg)', 3: 'rotateY(90deg)', 4: 'rotateY(-90deg)', 2: 'rotateX(90deg)', 5: 'rotateX(-90deg)' }, SHOW = { 1: [0, 0], 6: [0, 180], 3: [0, -90], 4: [0, 90], 2: [-90, 0], 5: [90, 0] };
   const el = document.createElement('div'); el.className = 'd3'; const R = innerWidth <= 720 ? 36 : 45;
-  el.innerHTML = '<div class="sh"></div><div class="hop"><div class="tilt"><div class="cube">' + [1, 2, 3, 4, 5, 6].map(n => `<div class="core" style="transform:${PLACE[n]} translateZ(${R - 3}px)"></div><div class="f" style="transform:${PLACE[n]} translateZ(${R}px)">${FACE_DOTS[n].map(k => `<i style="grid-area:${P[k][0]}/${P[k][1]}"></i>`).join('')}</div>`).join('') + '</div></div></div>';
+  el.innerHTML = '<div class="sh"></div><div class="hop"><div class="tilt"><div class="cube">' + [1, 2, 3, 4, 5, 6].map(n => `<div class="core" style="transform:${PLACE[n]} translateZ(${R - 3}px)"></div><div class="f" style="transform:${PLACE[n]} translateZ(${R}px)">${FACE_DOTS[n].map(k => `<i style="grid-area:${P[k][0]}/${P[k][1]}"></i>`).join('')}</div>`).join('') + '</div></div></div><b class="num"></b>';
   $('dieBody').after(el); const cube = el.querySelector('.cube'), hop = el.querySelector('.hop'), sh = el.querySelector('.sh'); let a = null, h = null, s2 = null, rate = [0, 0, 0], base = [0, 0, 0];
   const tf = r => `rotateX(${r[0]}deg) rotateY(${r[1]}deg) rotateZ(${r[2]}deg)`, stop = () => { for (const x of [a, h, s2]) if (x) x.cancel(); a = h = s2 = null; }, now = () => { const t = a ? +a.currentTime || 0 : 0; return base.map((b, i) => (b + rate[i] * t)); };
   const spin = r => { const from = now().map(v => v % 360); stop(); base = from; rate = r; const T = 60000; a = cube.animate([{ transform: tf(base) }, { transform: tf(base.map((b, i) => b + r[i] * T)) }], { duration: T, iterations: Infinity }); };
   return {
     idle() { spin([0.022, 0.034, 0]); h = hop.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(-12px)' }, { transform: 'translateY(0)' }], { duration: 2600, iterations: Infinity, easing: 'ease-in-out' }); },
     roll() { spin([0.92, 0.66, 0.24]); const k = [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(-74px) scale(1.12)', easing: 'ease-in' }, { transform: 'translateY(0) scale(1)' }]; h = hop.animate(k, { duration: 430, iterations: Infinity, easing: 'ease-out' }); s2 = sh.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.55)', opacity: .45 }, { transform: 'scale(1)', opacity: 1 }], { duration: 430, iterations: Infinity }); },
-    land(n) { const c = now(), t = SHOW[n], end = c.map((v, i) => { const w = i < 2 ? t[i] : 0; let e = Math.ceil((v - w) / 360) * 360 + w; if (e - v < 130) e += 360; return e; }); stop(); base = end; rate = [0, 0, 0];
+    land(n) { el.querySelector('.num').textContent = n; const c = now(), t = SHOW[n], end = c.map((v, i) => { const w = i < 2 ? t[i] : 0; let e = Math.ceil((v - w) / 360) * 360 + w; if (e - v < 130) e += 360; return e; }); stop(); base = end; rate = [0, 0, 0];
       a = cube.animate([{ transform: tf(c) }, { transform: tf(end) }], { duration: 620, easing: 'cubic-bezier(.16,.84,.3,1)', fill: 'forwards' }); h = hop.animate([{ transform: 'translateY(-46px)' }, { transform: 'translateY(0)', offset: .34, easing: 'ease-out' }, { transform: 'translateY(-15px)', offset: .58, easing: 'ease-in' }, { transform: 'translateY(0)', offset: .8 }, { transform: 'translateY(0)' }], { duration: 620 }); }
   };
 })();
@@ -1155,7 +1156,7 @@ $('sndCredits').innerHTML = (Sound.credits || []).map(c => `<li>${esc(c)}</li>`)
 let plainForced = null; // null: follow Auto; true/false: set by the Plain panels switch
 $('gfxSel').onchange = e => {
   const q = e.target.value; if (q === 'custom') return;
-  try { localStorage.setItem('hotelGfx', q); localStorage.removeItem('hotelAutoTier'); localStorage.removeItem('hotelAutoLite'); localStorage.removeItem('hotelRmTier'); } catch (er) {}
+  try { localStorage.setItem('hotelGfx', q); localStorage.removeItem('hotelAutoTier'); localStorage.removeItem('hotelAutoLite'); localStorage.removeItem('hotelRmTier'); localStorage.removeItem('hotelRmPerf'); } catch (er) {}
   plainForced = null; $('sharpSel').value = 'auto'; view.setQuality(q, { tier: 'full' });
 };
 document.querySelectorAll('.perfLab input[data-opt]').forEach(cb => cb.onchange = () => { view.setOptions({ [cb.dataset.opt]: cb.checked }); $('gfxSel').value = 'custom'; });
@@ -1248,7 +1249,7 @@ async function sync3D(mover) {
       const spaces = Object.keys(seen.entrances).filter(sp => seen.entrances[sp] === id && state.entrances[sp] === undefined).map(Number);
       spaces.forEach(sp => delete seen.entrances[sp]);
       demoBox = demoBox || view.hotelBox(id);
-      demos.push(view.demolish(id, p.built, p.facilities, spaces, mover === undefined && !reduceMotion ? 0.9 : 0)); seen.hotels[id] = { built: p.built, facilities: p.facilities }; // a moment for the camera to arrive
+      demos.push(view.demolish(id, p.built, p.facilities, spaces, reduceMotion ? 0 : 0.9)); seen.hotels[id] = { built: p.built, facilities: p.facilities }; // a moment for the camera to arrive
       continue;
     }
     if (p.built !== was.built || p.facilities !== was.facilities) {
@@ -1263,7 +1264,8 @@ async function sync3D(mover) {
   if (party) view.fireworks(partyAt.box || partyAt.hotel, party);
   if (demos.length) { // everyone watches it come down
     const secs = Math.max(...demos.map(d => d.secs || 0));
-    await Promise.all([...demos, mover === undefined && demoBox && secs ? view.showcase(demoBox, Math.max(3.4, secs + 0.6), 3.2) : null]); if (gen !== gameGen || !state) return;
+    document.body.classList.toggle('wrecking', !!secs);
+    await Promise.all([...demos, demoBox && secs ? view.showcase(demoBox, Math.max(3.4, secs + 0.6), 2.5, true) : null]); document.body.classList.remove('wrecking'); if (gen !== gameGen || !state) return;
   }
   let newEntrance = null;
   for (const sp in state.entrances) if (seen.entrances[sp] === undefined) { const box = view.setEntrance(+sp, state.entrances[sp], true); changedHotel = changedHotel || state.entrances[sp]; if (box) newEntrance = box; }
@@ -1468,7 +1470,7 @@ async function runAction(a) {
   saveGame();
   const winEv = ev.find(e => e.type === 'win'); if (winEv) { setTimeout(() => finale(winEv.player), 1200); renderRejoin(); }
   if (isRoll) {
-    await wait(reduceMotion ? 0 : 650); if (gen !== gameGen) return;
+    await wait(reduceMotion ? 0 : 1700); if (gen !== gameGen) return; // long enough to read the die
     $('dice').classList.add('aside'); // tuck the die away so the drive can be seen
     await sync3D(moverSeat); if (gen !== gameGen) return;
     hideDice();
@@ -2172,10 +2174,12 @@ async function start() {
       autoTier = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu) || cores <= 2 || mem <= 2 ? 'low'
         : cores <= 4 || mem <= 4 || /mali-[gt]?[1-7]\d\b|adreno \(tm\) [3-5]\d\d|powervr|intel\(r\) hd graphics( [2-5]\d{2,3})?\b/i.test(gpu) ? 'lite' : 'full';
     }
+    let remember = false; // not the notices sent while starting up
     view.onPerf(p => {
       document.body.classList.toggle('lite', plainForced === null ? !!p.lite : plainForced);
       if (!REMASTER && p.mode === 'auto' && (p.tier === 'lite' || p.tier === 'low')) { try { localStorage.setItem('hotelAutoTier', p.tier); } catch (er) {} }
       if (REMASTER && p.mode === 'auto' && p.tier !== 'custom') lookMem.set('hotelRmTier', p.tier === 'full' ? null : p.tier);
+      if (REMASTER && p.mode === 'auto' && remember) lookMem.set('hotelRmPerf', JSON.stringify({ pr: p.pr, q: p.rmq }));
       const T = { full: 'full look', lite: 'Lite look', low: 'Low look', custom: 'your own mix of switches' }[p.tier] || p.tier;
       $('gfxNote').textContent = p.mode === 'auto' ? `Auto is using the ${T} on this device.` : p.mode === 'custom' ? 'Custom: ' + T + '.' : `Fixed: ${T}.`;
       document.querySelectorAll('.perfLab input[data-opt]').forEach(cb => { const k = cb.dataset.opt; cb.checked = k === 'lite' ? p.profile === 'lite' : !!(p.opts && p.opts[k]); });
@@ -2183,6 +2187,8 @@ async function start() {
     });
     if (REMASTER) { view.remaster().quality = autoTier === 'full' ? 3 : 1; if (autoTier !== 'low' || QS.has('full')) autoTier = 'full'; if (rmTier && !QS.has('full')) autoTier = rmTier; } // the remaster starts at its best and steps itself down if frames run slow
     view.setQuality($('gfxSel').value || 'auto', { tier: autoTier });
+    if (REMASTER) { try { view.resume(JSON.parse(lookMem.get('hotelRmPerf'))); } catch (er) {} }
+    remember = true;
     // is the browser drawing 3D without the graphics chip? Then nothing in the game will make it smooth: say how to fix it.
     try {
       const gl = view.renderer.getContext(), dbg = gl.getExtension('WEBGL_debug_renderer_info');
@@ -2207,7 +2213,7 @@ async function start() {
   if (REMASTER && !lookForced) setTimeout(() => lookMem.set('hotelRmBoot', null), 10000);
   if (lookCrashed) setTimeout(() => toast('Using the classic look: the remastered one did not finish loading last time. You can switch back in Settings.'), 2500);
   if (typeof window.HOTEL_REMASTER !== 'boolean' && NET.mode !== 'player') { $('lookLab').hidden = false; $('lookSel').value = REMASTER ? 'remaster' : 'classic';
-    $('lookSel').onchange = () => { lookMem.set('hotelLook', $('lookSel').value); lookMem.set('hotelRmBoot', null); lookMem.set('hotelRmTier', null); QS.delete('classic'); QS.delete('remaster'); if ($('lookSel').value === 'classic' && lookMem.get('hotelLook') !== 'classic') QS.set('classic', ''); const q = String(QS).replace(/=(?=&|$)/g, ''); location.replace(location.pathname + (q ? '?' + q : '')); }; }
+    $('lookSel').onchange = () => { lookMem.set('hotelLook', $('lookSel').value); lookMem.set('hotelRmBoot', null); lookMem.set('hotelRmTier', null); lookMem.set('hotelRmPerf', null); QS.delete('classic'); QS.delete('remaster'); if ($('lookSel').value === 'classic' && lookMem.get('hotelLook') !== 'classic') QS.set('classic', ''); const q = String(QS).replace(/=(?=&|$)/g, ''); location.replace(location.pathname + (q ? '?' + q : '')); }; }
   fitInset(); window.addEventListener('resize', () => { fitInset(); });
   const mo = new MutationObserver(fitInset); mo.observe($('setupPanel'), { attributes: true }); mo.observe($('gamePanel'), { attributes: true });
   new ResizeObserver(() => fitTvSpace()).observe($('tv'));
@@ -2221,7 +2227,7 @@ async function start() {
   for (let i = 0; i < 4; i++) view.setCar(i, false);
   view.flyTo('home');
   netInit(); titleInit();
-  window._debug = { NET, showTitle, toMenu, get state() { return state; }, board: BOARD, doAction, view, render, syncAll, tick, renderActions, stopBots: () => clearTimeout(botTimer), addStories, openDeeds, animateTransfers, showLandedSpace, setDriver, finale, showBankNote, playGreeting, sync3D, get acting() { return acting; } };
+  window._debug = { NET, showTitle, settleDice, rollDie: () => { const d = $("dice"); d.classList.remove("hidden", "settled"); d.classList.add("rolling"); if (Die3) Die3.roll(); }, toMenu, get state() { return state; }, board: BOARD, doAction, view, render, syncAll, tick, renderActions, stopBots: () => clearTimeout(botTimer), addStories, openDeeds, animateTransfers, showLandedSpace, setDriver, finale, showBankNote, playGreeting, sync3D, get acting() { return acting; } };
   // keep the loading screen up until the board's shaders are compiled, so the first thing players see is a smooth board
   ((view && view.ready) || Promise.resolve()).then(() => requestAnimationFrame(() => requestAnimationFrame(() => $('loading').classList.add('done'))));
 }

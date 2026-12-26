@@ -1525,7 +1525,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     anims.push({ kind: 'build', obj, s, t: 0 }); sfx('buildStart', obj.getWorldPosition(new THREE.Vector3()));
   }
   function cancel(obj) {
-    for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; if (a.obj === obj) { if (a.s) disposeSite(a.s); if (a.rot0) obj.rotation.copy(a.rot0); anims.splice(i, 1); } }
+    for (let i = anims.length - 1; i >= 0; i--) { const a = anims[i]; if (a.obj === obj) { if (a.s) disposeSite(a.s); if (a.rot0) obj.rotation.copy(a.rot0); if (a.kind === 'collapse' && obj.userData.home) obj.position.copy(obj.userData.home); anims.splice(i, 1); } }
     obj.scale.set(1, 1, 1); obj.position.copy(obj.userData.home || obj.position);
   }
   function sprout(grounds) {
@@ -1540,27 +1540,95 @@ function createBoard3D(deps, container, board, scenery, opts) {
   // foot of each building, which drops into its own base in a cloud of dust and rubble
   const BLAST_COLS = ['#fff3c4', '#ffd23f', '#ff9a3c', '#ff5a2a', '#ffb347'].map(c => new THREE.Color(c));
   const rubbleGeo = new THREE.BoxGeometry(0.03, 0.03, 0.03), rubbleMat = new THREE.MeshStandardMaterial({ color: '#8a8378', roughness: 1 });
-  const fireGeo = new THREE.SphereGeometry(1, 14, 10);
+  // soft cloud, glow and ring textures, painted once
+  function fxTex(kind) {
+    const c = document.createElement('canvas'), S = 128; c.width = c.height = S; const g = c.getContext('2d');
+    const spot = (x, y, r, a) => { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+    if (kind === 'glow') spot(64, 64, 64, 1);
+    else if (kind === 'ring') { const gr = g.createRadialGradient(64, 64, 30, 64, 64, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.65, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, S, S); }
+    else { let n = 7; const r = () => (n = (n * 16807) % 2147483647) / 2147483647; spot(64, 64, 44, 0.75); for (let k = 0; k < 70; k++) { const a = r() * 6.283, d = Math.sqrt(r()) * 40, rr = 8 + r() * 14; spot(64 + Math.cos(a) * d, 64 + Math.sin(a) * d, rr, 0.18 + r() * 0.3); } }
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  }
+  const FXT = { puff: fxTex('puff'), glow: fxTex('glow'), ring: fxTex('ring') };
+  const sprMat = (tex, add) => new THREE.SpriteMaterial({ map: FXT[tex], transparent: true, depthWrite: false, fog: !add, blending: add ? THREE.AdditiveBlending : THREE.NormalBlending });
+  const ringGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const fxList = []; let shake = 0; // effects keep their own list, so clearing the animations never strands one in the scene
+  const lerpCol = (out, cols, x) => { const n = cols.length - 1, k = Math.min(n - 1, Math.floor(x * n)), f = x * n - k; return out.setRGB(cols[k][0] + (cols[k + 1][0] - cols[k][0]) * f, cols[k][1] + (cols[k + 1][1] - cols[k][1]) * f, cols[k][2] + (cols[k + 1][2] - cols[k][2]) * f); };
+  const FIRE = [[2.1, 1.35, 0.45], [1.8, 0.55, 0.05], [0.8, 0.13, 0.01], [0.12, 0.05, 0.03]], SMOKE = [[0.22, 0.09, 0.03], [0.045, 0.04, 0.035], [0.14, 0.13, 0.12]], DUST = [[0.55, 0.45, 0.33], [0.68, 0.6, 0.49]], GLOW = [[2.6, 1.5, 0.45], [1.5, 0.45, 0.06]];
+  function puffOut(tex, add, x, y, z, o) {
+    const m = new THREE.Sprite(sprMat(tex, add)); m.position.set(x, y, z); m.renderOrder = o.order || (add ? 9 : 8); m.visible = false; m.material.rotation = rnd() * 6.3; scene.add(m);
+    fxList.push(Object.assign({ m, t: -(o.delay || 0), v: new THREE.Vector3(o.vx || 0, o.vy || 0, o.vz || 0), spin: (rnd() - 0.5) * 1.2, fadeIn: 0.04, a: 1, drag: 2.2 }, o));
+  }
+  function ringOut(pos, size, life) {
+    const m = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ map: FXT.ring, color: new THREE.Color(2.4, 1.5, 0.6), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+    m.position.set(pos.x, pos.y + 0.02, pos.z); m.visible = false; scene.add(m); fxList.push({ m, t: 0, life, s0: 0.1 * size, s1: 1.7 * size, a: 0.9, ring: true });
+  }
   function blast(pos, size) {
-    fwPoints.visible = true; size = size || 1;
-    fwSpawn(3, pos.x, pos.y + 0.05, pos.z, 0, 0, 0, 0.2, 0.45 * size, BLAST_COLS[0]); // the flash
-    // the fireball: white-hot, swelling through yellow and orange, then gone
-    for (let k = 0; k < (liteProfile ? 1 : 3); k++) {
-      const m = new THREE.Mesh(fireGeo, new THREE.MeshBasicMaterial({ color: '#fff6d0', transparent: true, opacity: 1, depthWrite: false, toneMapped: false }));
-      m.position.set(pos.x + (rnd() - 0.5) * 0.06 * size, pos.y + 0.03 + k * 0.025 * size, pos.z + (rnd() - 0.5) * 0.06 * size); m.scale.setScalar(0.02);
-      m.renderOrder = 9; scene.add(m);
-      anims.push({ kind: 'fireball', m, t: -k * 0.05, r: (0.13 + rnd() * 0.06) * size * (k ? 0.7 : 1), life: 0.5 + rnd() * 0.15 });
+    size = size || 1; fwPoints.visible = true;
+    const q = liteProfile ? 0.5 : 1, x = pos.x, y = pos.y, z = pos.z, j = () => (rnd() - 0.5) * size;
+    puffOut('glow', true, x, y + 0.14 * size, z, { life: 0.24, s0: 0.35 * size, s1: 1.5 * size, cols: GLOW, a: 0.8, fadeIn: 0.001, order: 10 });
+    for (let k = 0; k < Math.ceil(9 * q); k++) puffOut('puff', true, x + j() * 0.14, y + (0.07 + rnd() * 0.12) * size, z + j() * 0.14, { life: 0.55 + rnd() * 0.35, s0: 0.12 * size, s1: (0.4 + rnd() * 0.3) * size, cols: FIRE, vx: j() * 0.7, vy: (0.25 + rnd() * 0.55) * size, vz: j() * 0.7, delay: k * 0.022, a: 0.72 });
+    for (let k = 0; k < Math.ceil(9 * q); k++) puffOut('puff', false, x + j() * 0.2, y + 0.1 * size, z + j() * 0.2, { life: 1.9 + rnd() * 1.1, s0: 0.14 * size, s1: (0.66 + rnd() * 0.36) * size, cols: SMOKE, vx: j() * 0.75, vy: (0.4 + rnd() * 0.55) * size, vz: j() * 0.75, delay: 0.14 + k * 0.03, a: 0.82, fadeIn: 0.18, drag: 1.3 });
+    ringOut(pos, size, 0.42);
+    for (let k = 0; k < Math.round(30 * size * q); k++) {
+      const a = rnd() * Math.PI * 2, up = 0.35 + rnd() * 0.65, v = (0.7 + rnd() * 1.2) * size;
+      fwSpawn(2, x, y + 0.06, z, Math.cos(a) * v * (1 - up * 0.5), up * v * 1.5, Math.sin(a) * v * (1 - up * 0.5), 0.45 + rnd() * 0.5, 0.035 + 0.025 * size, BLAST_COLS[Math.floor(rnd() * 5)]);
     }
-    const n = Math.round((liteProfile ? 9 : 20) * size);
+    shake = Math.max(shake, 0.028 * size);
+  }
+  // a wall of dust rolling out from a building's foot
+  function dustCloud(c, r, n, scale) {
+    for (let k = 0; k < (liteProfile ? Math.ceil(n / 2) : n); k++) {
+      const a = k / n * Math.PI * 2 + rnd() * 0.5, d = r * (0.6 + rnd() * 0.5);
+      puffOut('puff', false, c.x + Math.cos(a) * d, c.y + 0.07, c.z + Math.sin(a) * d, { life: 1.4 + rnd() * 1.0, s0: 0.18 * scale, s1: (0.6 + rnd() * 0.45) * scale, cols: DUST, vx: Math.cos(a) * (0.5 + rnd() * 0.7), vy: 0.12 + rnd() * 0.35, vz: Math.sin(a) * (0.5 + rnd() * 0.7), a: 0.8, fadeIn: 0.12, drag: 1.6 });
+    }
+  }
+  // the building itself coming apart: masonry in its own colours, thrown from the walls as they give way, piling up and then sinking away
+  const chunkGeo = new THREE.BoxGeometry(1, 1, 1), chunkDummy = new THREE.Object3D(), GREYS = ['#d9cbb0', '#a9745a', '#8a8378', '#ece6da', '#6f6a63'];
+  function coloursOf(obj) {
+    const out = [];
+    obj.traverse(o => { if (!o.isMesh || Array.isArray(o.material) || o.material.transparent) return; const c = o.geometry.attributes.color;
+      if (c && o.material.vertexColors) { for (let k = 0; k < 24; k++) out.push(new THREE.Color().fromBufferAttribute(c, Math.floor(rnd() * c.count))); }
+      else if (!o.material.map && o.material.color) for (let k = 0; k < 4; k++) out.push(o.material.color.clone()); });
+    while (out.length < 40) out.push(new THREE.Color(GREYS[out.length % GREYS.length]));
+    return out;
+  }
+  const chunkMat = () => new THREE.MeshLambertMaterial({ color: '#ffffff', emissive: '#1c1813' });
+  function chunkBurst(obj, c, sz, T) {
+    const n = Math.round(Math.min(170, 70 + sz.y * 70) * (liteProfile ? 0.45 : 1)), cols = coloursOf(obj);
+    const m = new THREE.InstancedMesh(chunkGeo, chunkMat(), n); m.frustumCulled = false; m.castShadow = !liteProfile; scene.add(m);
+    const P = [];
     for (let k = 0; k < n; k++) {
-      const a = rnd() * Math.PI * 2, up = 0.35 + rnd() * 0.65, v = (0.5 + rnd() * 0.9) * size;
-      fwSpawn(2, pos.x, pos.y + 0.04, pos.z, Math.cos(a) * v * (1 - up * 0.5), up * v * 1.4, Math.sin(a) * v * (1 - up * 0.5), 0.3 + rnd() * 0.35, 0.028 + 0.02 * size, BLAST_COLS[1 + Math.floor(rnd() * 4)]);
+      const a = rnd() * Math.PI * 2, at = rnd(), rel = T * (0.05 + 0.85 * rnd()), v = 0.25 + rnd() * 0.9, s = 0.018 + rnd() * rnd() * 0.075;
+      const y = Math.max(0.03, c.y + sz.y * at * (1 - Math.pow(rel / T, 1.3))); // where that part of the wall is by the time it lets go
+      P.push({ born: rel, p: new THREE.Vector3(c.x + Math.cos(a) * sz.x * 0.48, y, c.z + Math.sin(a) * sz.z * 0.48), v: new THREE.Vector3(Math.cos(a) * v, 0.15 + rnd() * 1.1, Math.sin(a) * v), r: new THREE.Vector3(rnd() * 3, rnd() * 3, rnd() * 3), w: new THREE.Vector3((rnd() - 0.5) * 14, (rnd() - 0.5) * 14, (rnd() - 0.5) * 14), s: [s * (0.7 + rnd()), s * (0.5 + rnd() * 0.6), s], rest: c.y + s * 0.4 + rnd() * rnd() * 0.07 });
+      m.setColorAt(k, cols[Math.floor(rnd() * cols.length)]); chunkDummy.scale.setScalar(0); chunkDummy.updateMatrix(); m.setMatrixAt(k, chunkDummy.matrix);
     }
-    const puffs = liteProfile ? 3 : 6;
-    for (let k = 0; k < puffs; k++) {
-      const m = new THREE.Mesh(dustGeo, new THREE.MeshStandardMaterial({ color: k % 2 ? '#4f4a44' : '#7a746b', emissive: k % 2 ? '#2a2622' : '#3d3934', envMapIntensity: 0, transparent: true, opacity: 0.9, roughness: 1, depthWrite: false }));
-      const a = rnd() * Math.PI * 2; m.position.set(pos.x + Math.cos(a) * 0.04, pos.y + 0.05, pos.z + Math.sin(a) * 0.04); m.scale.setScalar(0.9 * size); scene.add(m);
-      anims.push({ kind: 'smoke', m, t: -0.08, life: 1.1 + rnd() * 0.6, s0: 0.9 * size, v: new THREE.Vector3(Math.cos(a) * 0.35 * size, 0.35 + rnd() * 0.4, Math.sin(a) * 0.35 * size) });
+    fxList.push({ m, chunks: P, t: 0, life: T + 3.2 });
+  }
+  function stepFx(dt) {
+    if (shake > 0) shake = Math.max(0, shake - dt * (0.04 + shake * 2.5));
+    for (let i = fxList.length - 1; i >= 0; i--) {
+      const f = fxList[i]; f.t += dt; if (f.t < 0) continue;
+      const m = f.m, x = Math.min(1, f.t / f.life);
+      if (f.chunks) {
+        const sink = Math.max(0, Math.min(1, (f.t - (f.life - 1.1)) / 1.1));
+        f.chunks.forEach((c, k) => {
+          const age = f.t - c.born; if (age < 0) return;
+          if (!c.still) { c.v.y -= 4.2 * dt; c.p.addScaledVector(c.v, dt); c.r.addScaledVector(c.w, dt);
+            if (c.p.y < c.rest) { c.p.y = c.rest; if (Math.abs(c.v.y) < 0.35) { c.v.set(0, 0, 0); c.still = true; } else { c.v.set(c.v.x * 0.45, -c.v.y * 0.28, c.v.z * 0.45); c.w.multiplyScalar(0.45); } } }
+          chunkDummy.position.copy(c.p); chunkDummy.position.y -= sink * 0.14; chunkDummy.rotation.set(c.r.x, c.r.y, c.r.z); chunkDummy.scale.set(c.s[0], c.s[1], c.s[2]).multiplyScalar(1 - sink * 0.6); chunkDummy.updateMatrix(); m.setMatrixAt(k, chunkDummy.matrix);
+        });
+        m.instanceMatrix.needsUpdate = true;
+      } else {
+        m.visible = true; const grow = 1 - Math.pow(1 - x, 2.6), sc = f.s0 + (f.s1 - f.s0) * grow;
+        if (f.ring) { m.scale.set(sc, 1, sc); m.material.opacity = f.a * (1 - x); }
+        else {
+          m.position.addScaledVector(f.v, dt); f.v.multiplyScalar(Math.max(0, 1 - f.drag * dt)); m.scale.set(sc, sc, 1); m.material.rotation += f.spin * dt;
+          lerpCol(m.material.color, f.cols, x); m.material.opacity = f.a * Math.min(1, f.t / f.fadeIn) * (x < 0.45 ? 1 : 1 - (x - 0.45) / 0.55);
+        }
+      }
+      if (x >= 1) { scene.remove(m); m.material.dispose(); if (f.chunks) m.dispose(); fxList.splice(i, 1); }
     }
   }
   function rubble(pos, spread, n) {
@@ -1584,40 +1652,42 @@ function createBoard3D(deps, container, board, scenery, opts) {
     if (hotelBatches && hotelBatches[id]) unmergeHotel(id); if (hotelDirty) hotelDirty.add(id);
     h.built = Math.min(h.built, built); h.facilities = !!facilities && h.facilities;
     let t = delay || 0;
-    // 1. a small charge at each entrance, one after another
+    // 1. a charge at each entrance, one after another
     spaces.forEach(sp => {
       later(t, id, () => {
         const m = entrances[sp]; if (!m) return;
-        const p = m.position.clone(); blast(p, 0.55); rubble(p, 0.05, 5); sfx('blast', p, { size: 0.5 });
+        const p = m.position.clone(); blast(p, 0.7); rubble(p, 0.06, 8); sfx('blast', p, { size: 0.5 });
         scene.remove(m); delete entrances[sp];
       });
-      t += 0.32;
+      t += 0.4;
     });
     if (spaces.length) t += 0.35;
     // 2. the leisure facilities go in one bang
     if (groundsGo) {
       later(t, id, () => {
-        const g = h.grounds.group, b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()); c.y = 0;
-        blast(c, 1); sfx('blast', c, { size: 0.7 }); smoke(g, false); h.grounds.parts.forEach(o => cancel(o)); g.visible = false; freeze(g);
+        const g = h.grounds.group, b = new THREE.Box3().setFromObject(g), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3()); c.y = 0;
+        [[0, 0], [-0.28, 0.2], [0.3, -0.22]].forEach(([dx, dz], k) => later(k * 0.12, id, () => blast(new THREE.Vector3(c.x + dx * sz.x, 0, c.z + dz * sz.z), k ? 0.8 : 1.15)));
+        sfx('blast', c, { size: 0.7 }); dustCloud(c, Math.max(sz.x, sz.z) * 0.3, 10, 1); h.grounds.parts.forEach(o => cancel(o)); g.visible = false; freeze(g);
       });
-      t += 0.5;
+      t += 0.8;
     }
-    // 3. each building: a ring of charges round its foot, then it drops into its base
+    // 3. each building: charges up the wall facing us and round its foot, then it comes down floor by floor
+    let last = 0;
     doomed.forEach(({ o }) => {
       later(t, id, () => {
         cancel(o); thaw(o);
         const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), sz = b.getSize(new THREE.Vector3());
-        const rx = sz.x / 2, rz = sz.z / 2, n = Math.max(3, Math.min(6, Math.round((sz.x + sz.z) * 2.2)));
-        for (let k = 0; k < n; k++) {
-          const a = k / n * Math.PI * 2 + rnd() * 0.4, p = new THREE.Vector3(c.x + Math.cos(a) * (rx + 0.04), b.min.y, c.z + Math.sin(a) * (rz + 0.04));
-          later(k * 0.07, id, () => blast(p, 1.05));
-        }
-        sfx('blast', c.clone().setY(b.min.y), { size: 1, big: true });
-        anims.push({ kind: 'collapse', obj: o, t: -0.3, T: 1.25 + Math.min(0.6, sz.y * 0.35), rot0: o.rotation.clone(), tip: (rnd() - 0.5) * 0.16, tip2: (rnd() - 0.5) * 0.12, base: c.clone().setY(b.min.y), r: Math.max(rx, rz), h: sz.y });
+        const rx = sz.x / 2, rz = sz.z / 2, base = c.clone().setY(b.min.y), face = Math.atan2(camera.position.z - c.z, camera.position.x - c.x);
+        const at = (a, up, size) => new THREE.Vector3(c.x + Math.cos(a) * (rx + 0.06), b.min.y + sz.y * up, c.z + Math.sin(a) * (rz + 0.06));
+        [[-0.7, 0.05], [0.55, 0.3], [-0.15, 0.55], [0.3, 0.8]].forEach(([da, up], k) => later(k * 0.11, id, () => { blast(at(face + da, up), 0.95); sfx('blast', base, { size: 0.45 }); }));
+        later(0.48, id, () => { for (let k = 0; k < 3; k++) blast(at(face + (k - 1) * 2.1 + rnd() * 0.4, 0), 1.45); sfx('blast', base, { size: 1, big: true }); });
+        const T = 1.5 + Math.min(0.8, sz.y * 0.4);
+        anims.push({ kind: 'collapse', obj: o, t: -0.62, T, rot0: o.rotation.clone(), tip: (rnd() - 0.5) * 0.22, tip2: (rnd() - 0.5) * 0.18, base, size: sz, r: Math.max(rx, rz), h: sz.y, floor: 0 });
       });
-      t += 0.75;
+      last = t; t += 0.85;
     });
-    const pr = new Promise(res => later(t + 1.9, id, res)); pr.secs = t + 1.9; return pr;
+    const end = Math.max(t + 1.2, doomed.length ? last + 4.4 : 0);
+    const pr = new Promise(res => later(end, id, res)); pr.secs = end; return pr;
   }
   // the box round everything standing on a hotel's plot (for the camera)
   function hotelBox(id, why) {
@@ -1674,21 +1744,15 @@ function createBoard3D(deps, container, board, scenery, opts) {
         if (a.t >= 0) { anims.splice(i, 1); try { a.fn(); } catch (e) { console.error(e); } }
       } else if (a.kind === 'collapse') {
         if (a.t < 0) continue;
-        const o = a.obj, x = Math.min(1, a.t / a.T), e = x * x * (1.6 - 0.6 * x); // slow to start, then it goes
-        const shake = (1 - x) * 0.012 * Math.min(1, a.t * 8);
-        o.scale.set(1 + x * 0.12, Math.max(0.001, 1 - e), 1 + x * 0.12);
+        const o = a.obj, x = Math.min(1, a.t / a.T), home = o.userData.home || o.position, FL = 4;
+        if (!a.going) { a.going = true; chunkBurst(o, a.base, a.size, a.T); dustCloud(a.base, a.r, 10, 0.8); sfx('crumble', a.base, { h: a.h }); }
+        // it gives way in jolts: each floor hangs a moment, then slams into the one below
+        const q = Math.pow(x, 1.25) * FL, n = Math.floor(q), f = q - n, e = x >= 1 ? 1 : (n + f * f * (0.35 + 0.65 * f)) / FL;
+        if (n > a.floor && x < 1) { a.floor = n; dustCloud(a.base, a.r, 7, 0.7 + n * 0.15); shake = Math.max(shake, 0.022 + n * 0.006); blast(new THREE.Vector3(a.base.x + (rnd() - 0.5) * a.r, a.base.y, a.base.z + (rnd() - 0.5) * a.r), 0.85); }
+        const j = (1 - x) * 0.022;
+        o.position.set(home.x + (rnd() - 0.5) * j, home.y - e * (a.h * 1.08 + 0.05), home.z + (rnd() - 0.5) * j);
         o.rotation.set(a.rot0.x + a.tip * e, a.rot0.y, a.rot0.z + a.tip2 * e);
-        const home = o.userData.home || o.position; o.position.set(home.x + (rnd() - 0.5) * shake, home.y, home.z + (rnd() - 0.5) * shake);
-        if (!a.dusted && x > 0.25) { a.dusted = true; dust(a.base, a.r * 1.6); rubble(a.base, a.r, 10); sfx('crumble', a.base, { h: a.h }); }
-        if (!a.dusted2 && x > 0.8) { a.dusted2 = true; dust(a.base, a.r * 2); rubble(a.base, a.r * 0.8, 6); }
-        if (x >= 1) { o.visible = false; o.scale.set(1, 1, 1); o.rotation.copy(a.rot0); o.position.copy(home); freeze(o); anims.splice(i, 1); }
-      } else if (a.kind === 'fireball') {
-        if (a.t < 0) continue;
-        const x = Math.min(1, a.t / a.life), m = a.m;
-        m.scale.setScalar(Math.max(0.01, a.r * (0.35 + 0.65 * Math.sqrt(x)))); m.position.y += dt * 0.12;
-        m.material.color.setRGB(1, Math.max(0.22, 0.95 - x * 1.1), Math.max(0.04, 0.7 - x * 2.2));
-        m.material.opacity = x < 0.55 ? 1 : 1 - (x - 0.55) / 0.45;
-        if (x >= 1) { scene.remove(m); m.material.dispose(); anims.splice(i, 1); }
+        if (x >= 1) { dustCloud(a.base, a.r * 1.2, 16, 1.35); shake = Math.max(shake, 0.05); o.visible = false; o.rotation.copy(a.rot0); o.position.copy(home); freeze(o); anims.splice(i, 1); }
       } else if (a.kind === 'rubble') {
         a.v.y -= 5 * dt; a.m.position.addScaledVector(a.v, dt); a.m.rotation.x += a.spin.x * dt; a.m.rotation.y += a.spin.y * dt; a.m.rotation.z += a.spin.z * dt;
         if (a.m.position.y < 0.012) { a.m.position.y = 0.012; a.v.set(a.v.x * 0.4, Math.abs(a.v.y) * 0.25, a.v.z * 0.4); a.spin.multiplyScalar(0.5); }
@@ -1746,14 +1810,14 @@ function createBoard3D(deps, container, board, scenery, opts) {
     return grew ? box : null;
   }
   // Swoop in on a new building and circle it while it goes up, then go back to where the camera was.
-  function showcase(box, secs, minR) {
+  function showcase(box, secs, minR, close) {
     if (!box || reduceMotion) return Promise.resolve();
     cancelFly();
     // from the driver's seat this is a cutaway: leave the car, watch, then cut back
     let t0 = controls.target.clone();
     if (driver) { cutaway = true; t0 = camLook.clone(); }
     const c = box.getCenter(new THREE.Vector3()), sz = box.getSize(new THREE.Vector3());
-    const r = Math.max(minR || 2.6, Math.max(sz.x, sz.z) * 1.7 + sz.y * 1.3);
+    const r = Math.max(minR || 2.6, close ? Math.max(sz.x, sz.z) * 1.15 + sz.y * 1.1 : Math.max(sz.x, sz.z) * 1.7 + sz.y * 1.3);
     const off = camera.position.clone().sub(controls.target); const az0 = Math.atan2(off.x, off.z);
     const look = new THREE.Vector3(c.x, Math.max(0.2, box.min.y + sz.y * 0.45), c.z);
     return new Promise(res => anims.push({ kind: 'orbit', t: 0, T: secs || 4.6, look, r, az0, el: deg(28), p0: camera.position.clone(), t0, res: () => { cutaway = false; res(); } }));
@@ -2249,7 +2313,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
   const perf = { mode: 'auto', max: Math.min(DPR, 2), min: 0.75, pr: Math.min(DPR, 2), ceil: Math.min(DPR, 2), ceilAt: 0,
     win: 0, n: 0, slow: 0, fast: 0, roomy: 0, upgraded: false, lastDraw: 0, lastShadow: -1, busyUntil: 0, lite: false, liteAt: 0, cb: null, fps: 0, fpsN: 0, fpsT: 0,
     camP: new THREE.Vector3(), camQ: new THREE.Quaternion() };
-  const notify = () => { if (perf.cb) perf.cb({ lite: perf.lite, profile: liteProfile ? 'lite' : 'full', tier, opts: Object.assign({}, opt), pr: perf.pr, mode: perf.mode }); };
+  const notify = () => { if (perf.cb) perf.cb({ lite: perf.lite, profile: liteProfile ? 'lite' : 'full', tier, opts: Object.assign({}, opt), pr: perf.pr, mode: perf.mode, rmq: RM ? RM.quality : null }); };
   function setSamples() {
     const want = liteProfile ? (renderer.getPixelRatio() >= 1.5 ? 0 : 2) : FULL_SAMPLES;
     for (const t of [composer.renderTarget1, composer.renderTarget2]) if (t && t.samples !== want) { t.samples = want; t.dispose(); }
@@ -2526,7 +2590,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
   }
   // something on screen is moving: cars, building work, camera flights, fireworks, or the player steering the view
   function busyNow() {
-    if (anims.length || fwLive > 0 || fwQueue.length) return true;
+    if (anims.length || fxList.length || fwLive > 0 || fwQueue.length) return true;
     for (const m of cars) if (m.userData.driving) return true;
     const moved = camera.position.distanceToSquared(perf.camP) > 1e-8 || 1 - Math.abs(camera.quaternion.dot(perf.camQ)) > 1e-9;
     perf.camP.copy(camera.position); perf.camQ.copy(camera.quaternion);
@@ -2535,16 +2599,16 @@ function createBoard3D(deps, container, board, scenery, opts) {
   // Auto mode, when frames run slow: sharpness down to 1.5x (barely visible on dense screens), then the lite profile,
   // then sharpness down to 1x, then plain panels instead of frosted glass, then (on 1x screens) a little below 1x.
   function govern(now, ms, busy) {
-    if (perf.mode !== 'auto' || !busy || ms > 250) return; // only judge frames that should be smooth; ignore one-off hitches
-    perf.win += ms; perf.n++;
-    if (perf.win < 1500) return;
+    if (perf.mode !== 'auto' || !busy || ms > 250 || now < (perf.graceUntil || 0)) return; // only judge frames that should be smooth; ignore one-off hitches
+    perf.win += ms; perf.n++; const eager = now < (perf.eagerUntil || 0);
+    if (perf.win < (eager ? 800 : 1500)) return;
     const avg = perf.win / perf.n; perf.win = 0; perf.n = 0;
     if (now - perf.ceilAt > 180000) perf.ceil = perf.max; // give the top level another chance every few minutes
     const step = () => { perf.ceil = perf.pr - 0.25; perf.ceilAt = now; setPR(perf.pr - 0.25); };
     const target = opt.cap30 ? 33.4 : 16.7;
-    if (avg > target * 1.38) { perf.fast = 0; if (++perf.slow >= 2) { perf.slow = 0;
+    if (avg > target * 1.38) { perf.fast = 0; if (++perf.slow >= (eager ? 1 : 2)) { perf.slow = 0;
         if (perf.pr > 1.5 + 0.01) step();
-        else if (RM && RM.stepDown()) return;
+        else if (RM && RM.stepDown()) { notify(); return; }
         else if (tier === 'full') setTier('lite');
         else if (perf.pr > 1 + 0.01) step();
         else if (tier === 'lite') setTier('low');
@@ -2552,7 +2616,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
         else if (perf.pr > perf.min + 0.01) step(); } }
     else if (avg < target * 1.08) {
       // lots of headroom for a sustained spell (about 18 s of moving frames): try the next richer look, once per session
-      if (RM && avg < target * 0.62 && !perf.upgraded && RM.quality < 3 && (perf.rmRoomy = (perf.rmRoomy || 0) + 1) >= 10) { perf.rmRoomy = 0; perf.upgraded = true; RM.stepUp(); return; }
+      if (RM && avg < target * 0.62 && !perf.upgraded && RM.quality < 3 && (perf.rmRoomy = (perf.rmRoomy || 0) + 1) >= 10) { perf.rmRoomy = 0; perf.upgraded = true; RM.stepUp(); notify(); return; }
       if (avg < target * 0.6 && tier !== 'full' && tier !== 'custom' && !perf.upgraded && perf.pr >= perf.ceil - 0.01) { if (++perf.roomy >= 12) { perf.roomy = 0; perf.upgraded = true; setTier(tier === 'low' ? 'lite' : 'full'); return; } }
       else perf.roomy = 0;
       perf.slow = 0; if (++perf.fast >= 4) { perf.fast = 0;
@@ -2598,7 +2662,8 @@ function createBoard3D(deps, container, board, scenery, opts) {
     const shadowMovers = anims.length > 0 || cars.some(m => m.userData.driving);
     if (shadowMovers || now - perf.lastShadow > 125 || perf.lastShadow < 0) { renderer.shadowMap.needsUpdate = true; perf.lastShadow = now; }
     labUpkeep(now);
-    if (RM) RM.render(dt); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(dt);
+    let sx = 0, sy = 0; if (shake > 0.002) { sx = (rnd() - 0.5) * shake; sy = (rnd() - 0.5) * shake; camera.position.x += sx; camera.position.y += sy; }
+    draw(dt); if (sx || sy) { camera.position.x -= sx; camera.position.y -= sy; }
     govern(now, ms, busy && wasBusy);
   }
   // Phones and tablets can drop the 3D context (switching apps, low memory). Ask for it back, pause meanwhile, resume after.
@@ -2612,7 +2677,7 @@ function createBoard3D(deps, container, board, scenery, opts) {
     simulateCore(dt); if (RM) RM.step(dt);
   }
   function simulateCore(dt) {
-    stepAnims(dt);
+    stepAnims(dt); stepFx(dt);
     stepCars(dt); stepPortraits();
     stepEnv(dt);
     stepFireworks(dt);
@@ -2639,14 +2704,30 @@ function createBoard3D(deps, container, board, scenery, opts) {
   initAutoFreeze();
   scene.updateMatrix(); scene.matrixAutoUpdate = false; // the scene root never moves, so it needn't force a rebuild of everything below it
   for (const id in hotels) { for (const o of hotels[id].pieces) if (!o.visible) freeze(o); const g = hotels[id].grounds; if (g && !g.group.visible) freeze(g.group); }
-  // Compile every shader in the background (parallel where the browser supports it) before drawing the first frame,
-  // instead of freezing the page while the first frame compiles them all. setQuality runs before this starts.
+  function draw(dt) { if (RM) RM.render(dt); if (opt.noPost) { renderer.setRenderTarget(null); renderer.render(scene, camera); } else composer.render(dt); }
+  // Behind the loading screen, draw everything the game can ever show (hidden hotels, explosions, weather) once, so that
+  // no shader is compiled and nothing is uploaded to the graphics chip in the middle of play.
+  const warmKeep = [];
+  function warmStart() {
+    const dummies = [puffOut.bind(null, 'glow', true, 0, 1, 0), puffOut.bind(null, 'puff', false, 0, 1, 0)];
+    dummies.forEach(f => f({ life: 1, s0: 0.01, s1: 0.01, cols: DUST })); ringOut(new THREE.Vector3(0, 0, 0), 0.01, 1);
+    const ch = new THREE.InstancedMesh(chunkGeo, chunkMat(), 1); ch.setColorAt(0, new THREE.Color('#888')); ch.castShadow = true; scene.add(ch);
+    const hidden = [], culled = [], holdsLight = o => { let l = false; o.traverse(c => { if (c.isLight) l = true; }); return l; };
+    scene.traverse(o => { if (!o.visible && !o.isLight && !holdsLight(o)) { hidden.push(o); o.visible = true; } if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } });
+    const undo = () => { hidden.forEach(o => { o.visible = false; }); culled.forEach(o => { o.frustumCulled = true; }); scene.remove(ch); warmKeep.push(ch.material); ch.dispose(); fxList.splice(0).forEach(f => { scene.remove(f.m); warmKeep.push(f.m.material); }); };
+    // the sun stops casting shadows after dark, which needs its own set of shaders: draw both ways now, not at dusk
+    const paint = () => { const was = sun.castShadow; try { scene.updateMatrixWorld(true); for (const cast of [!was, was]) { sun.castShadow = cast; renderer.shadowMap.needsUpdate = true; draw(0.016); } } catch (e) { console.error(e); } sun.castShadow = was; undo(); renderer.shadowMap.needsUpdate = true; };
+    let compiled = Promise.resolve();
+    try { if (renderer.compileAsync) { if (!opt.noPost) renderer.setRenderTarget(composer.readBuffer); compiled = renderer.compileAsync(scene, camera); renderer.setRenderTarget(null); } } catch (e) { renderer.setRenderTarget(null); }
+    let done = false; const once = () => { if (!done) { done = true; paint(); } };
+    return Promise.race([compiled.catch(() => {}), new Promise(r => setTimeout(r, 10000))]).then(once, once);
+  }
   let readyResolve; const ready = new Promise(r => { readyResolve = r; });
   setTimeout(() => {
-    const go = () => { if (!started) { started = true; requestAnimationFrame(frame); } readyResolve(); };
     let started = false;
-    try { (renderer.compileAsync ? renderer.compileAsync(scene, camera) : Promise.resolve()).then(go, go); } catch (e) { go(); }
-    setTimeout(go, 12000); // never wait forever
+    const go = () => { if (!started) { started = true; clock.getDelta(); perf.graceUntil = performance.now() + 2500; perf.eagerUntil = performance.now() + 25000; requestAnimationFrame(frame); } readyResolve(); };
+    warmStart().then(go, go);
+    setTimeout(go, 15000); // never wait forever
   }, 0);
 
   // first framing of the whole board
@@ -2657,6 +2738,8 @@ function createBoard3D(deps, container, board, scenery, opts) {
     setHotel, setEntrance, moveCar, flyTo, setTiltShift, entranceSide,
     setOwner, saleSign, spaceImage, zoomBy, setDriverView, isDriverView: () => !!driver,
     showcase, demolish, hotelBox,
+    // carry on at the sharpness and detail this device settled on last time, instead of finding it again by stuttering
+    resume(v) { if (!v || perf.mode !== 'auto') return; if (RM && v.q >= 0 && v.q <= 3) RM.quality = v.q; if (v.pr) { setPR(v.pr); perf.ceil = perf.pr; perf.ceilAt = performance.now(); } },
     setSafeArea(a) { safe = Object.assign({ top: 0, right: 0, bottom: 0, left: 0 }, a); },
     setDriveSpeed(k) { driveSpeed = k; },
     _govern(ms, secs, t0) { let t = t0 || performance.now(); const end = t + secs * 1000; while (t < end) { t += ms; govern(t, ms, true); } return { pr: perf.pr, lite: perf.lite, ceil: perf.ceil }; }, // test hook

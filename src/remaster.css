@@ -60,3 +60,12 @@ body.remaster.lite .panel,body.remaster.lite .pseg{backdrop-filter:none;-webkit-
 @media (prefers-reduced-motion:reduce){.remaster .tLogo::after{animation:none;display:none}}
 
 .remaster #setupPanel .eyebrow{display:none}
+
+/* the die turns face-on when it lands, so only the number rolled is showing */
+.d3 .tilt{transition:transform .55s cubic-bezier(.25,.9,.3,1)}
+#dice.settled .d3 .tilt{transform:rotateX(0deg) rotateY(0deg) scale(1.2)}
+#dice.settled .d3 .core{visibility:hidden}
+#dice.settled .d3 .f{box-shadow:0 0 0 3px #e8b84a,0 0 28px rgba(242,196,23,.55),inset 0 0 14px rgba(120,86,30,.35)}
+.d3 .num{position:absolute;right:-34px;top:-20px;width:54px;height:54px;border-radius:50%;display:grid;place-items:center;font:700 2.3rem/1 "Barlow Condensed",sans-serif;color:#1a1206;background:linear-gradient(145deg,#ffe7a3,#e0a93a);box-shadow:0 8px 20px rgba(0,0,0,.5),inset 0 0 0 2px rgba(255,255,255,.6);opacity:0;transform:scale(.3);pointer-events:none}
+#dice.settled .d3 .num{opacity:1;transform:scale(1);transition:opacity .2s .5s,transform .35s cubic-bezier(.2,1.6,.4,1) .5s}
+@media (max-width:720px){.d3 .num{right:-22px;top:-16px;width:42px;height:42px;font-size:1.8rem}}
